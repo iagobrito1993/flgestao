@@ -28,6 +28,8 @@ const FERRAMENTA = {
       destinatario: { type: "string" },
       cnpj_destinatario: { type: "string", description: "só dígitos" },
       numero: { type: "string", description: "Número da NF" },
+      natureza: { type: "string", description: "Natureza da operação, como impressa" },
+      nota_bonificacao: { type: "boolean", description: "true se a nota inteira é de bonificação/brinde/doação (natureza ou CFOPs de bonificação)" },
       serie: { type: "string" },
       chave: { type: "string", description: "Chave de acesso com 44 dígitos, só dígitos (vazio se não legível)" },
       emissao: { type: "string", description: "Data de emissão AAAA-MM-DD" },
@@ -111,7 +113,7 @@ Leia TODOS os itens da tabela "Dados dos produtos/serviços", inclusive os que c
 Números no formato brasileiro (1.234,56) devem virar número (1234.56). Quantidades podem ter casas decimais.
 Não invente: se um campo não estiver legível, deixe vazio e explique em "observacoes".
 Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
-Marque bonificacao=true nos itens de bonificação (CFOP 5910/6910/5911/6911 ou indicado na nota).
+Marque bonificacao=true nos itens de bonificação: CFOP 5910/6910/5911/6911, natureza 'bonificação/brinde', item com valor zero, ou 'bonificação' na descrição/informações complementares. Se a nota inteira for de bonificação, marque nota_bonificacao=true.
 Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria (os produtos novos serão cadastrados com esses dados).
 Responda apenas chamando a ferramenta registrar_nota.`;
 

@@ -126,8 +126,8 @@ function abrirCompra(c){
 function modalRecebimento(){
   const locs=locaisRoca().filter(l=>l.tipo!=='full');window._rb={chave:novaChave(),itens:[],forn:null};
   abrir(`<h2>Receber mercadoria</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
-   <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal com IA</b> — arraste aqui o XML, o PDF ou a foto da DANFE, ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
-     <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
+   <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal com IA</b> — arraste aqui o XML, o PDF ou a foto da DANFE (pode ser mais de uma: a nota de venda e a nota de bonificação), ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
+     <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" multiple class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
    <div class="drop" id="rb_ez" style="padding:12px;margin-bottom:12px"><b>Espelho do pedido (bonificações)</b> — se a compra tem bonificação, anexe aqui o PDF ou a foto do espelho do pedido, ou <button class="lk" onclick="$('rb_ep').click()">escolha / fotografe</button>.<div class="mut peq">A IA separa a quantidade paga da bonificada e o sistema calcula o custo médio de cada item (total pago ÷ quantidade paga + bonificada). Também dá para digitar na coluna "Bonificado".</div>
      <input type="file" id="rb_ep" accept="application/pdf,image/*" class="oculto"><div id="rb_epst" class="peq" style="margin-top:6px"></div></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f" list="rb_f_dl" autocomplete="off"><datalist id="rb_f_dl"></datalist><div id="rb_fst" class="mut peq"></div></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
@@ -155,8 +155,8 @@ function modalRecebimento(){
     if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,bonus:0,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
   const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
-  dz.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)lerNotaRecebimento(f);});
-  $('rb_nf').onchange=e=>{const f=e.target.files[0];if(f)lerNotaRecebimento(f);e.target.value='';};
+  dz.addEventListener('drop',ev=>{ev.preventDefault();lerNotasRecebimento([...ev.dataTransfer.files]);});
+  $('rb_nf').onchange=e=>{lerNotasRecebimento([...e.target.files]);e.target.value='';};
   const ez=$('rb_ez');['dragover','dragenter'].forEach(e=>ez.addEventListener(e,ev=>{ev.preventDefault();ez.classList.add('on');}));['dragleave','drop'].forEach(e=>ez.addEventListener(e,()=>ez.classList.remove('on')));
   ez.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)lerEspelhoPedido(f);});
   $('rb_ep').onchange=e=>{const f=e.target.files[0];if(f)lerEspelhoPedido(f);e.target.value='';};
@@ -229,19 +229,19 @@ async function lerNotaIA(f){
   const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo}});
   if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
   if(data.erro)throw new Error(data.erro);
-  const n=data.nota;const ehBon=i=>!!i.bonificacao||['5910','6910','5911','6911'].includes(String(i.cfop||''));const soma2=soma(n.itens.filter(i=>!ehBon(i)),i=>+i.valor_total||0)||1;
+  const n=data.nota;const notaBon=!!n.nota_bonificacao||/bonifica|brinde/i.test(n.natureza||'');const ehBon=i=>notaBon||!!i.bonificacao||['5910','6910','5911','6911'].includes(String(i.cfop||''))||(+i.qtd>0&&!(+i.valor_total)&&!(+i.valor_unit));const soma2=soma(n.itens.filter(i=>!ehBon(i)),i=>+i.valor_total||0)||1;
   // frete/outras/ST do cabeçalho são rateados; desconto e IPI do cabeçalho só se não vierem por item
   const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0)-(soma(n.itens,i=>+i.desconto||0)?0:(+n.desconto||0))+(soma(n.itens,i=>+i.ipi||0)?0:(+n.ipi||0));
   if(/^\d+$/.test(n.numero||''))n.numero=String(+n.numero);
   return {forn:{nome:n.fornecedor||'',cnpj:n.cnpj_fornecedor||'',fantasia:n.fornecedor_fantasia||'',ie:n.fornecedor_ie||'',endereco:n.fornecedor_endereco||'',cidade:n.fornecedor_cidade||'',uf:n.fornecedor_uf||'',cep:n.fornecedor_cep||'',telefone:n.fornecedor_telefone||''},
-    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',
+    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',bonificacao:notaBon||(n.itens.length&&n.itens.every(ehBon)),
     itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
       return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:ehBon(i),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
 }
-function lerNotaXML(t){const n=lerXMLNFe(t);const d=new DOMParser().parseFromString(t,'application/xml');const em=tg(d,'emit'),ed=tg(em,'enderEmit');
+function lerNotaXML(t){const n=lerXMLNFe(t);const notaBon=/bonifica|brinde/i.test(n.natureza||'');const d=new DOMParser().parseFromString(t,'application/xml');const em=tg(d,'emit'),ed=tg(em,'enderEmit');
   return {forn:{nome:n.emit.nome||'',cnpj:n.emit.doc||'',fantasia:tx(em,'xFant')||'',ie:tx(em,'IE')||'',endereco:ed?[tx(ed,'xLgr'),tx(ed,'nro'),tx(ed,'xBairro')].filter(Boolean).join(', '):'',cidade:tx(ed,'xMun')||'',uf:tx(ed,'UF')||'',cep:tx(ed,'CEP')||'',telefone:tx(ed,'fone')||''},
-    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:n.valor_total,obs:n.situacao!=='autorizada'&&n.situacao!=='desconhecida'?'Atenção: nota '+n.situacao+'.':'',origem:'XML',
-    itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.descricao||'',marca:'',categoria:'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:i.bonificacao,qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
+    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:n.valor_total,obs:n.situacao!=='autorizada'&&n.situacao!=='desconhecida'?'Atenção: nota '+n.situacao+'.':'',origem:'XML',bonificacao:notaBon||(n.itens.length&&n.itens.every(i=>i.bonificacao)),
+    itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.descricao||'',marca:'',categoria:'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:notaBon||i.bonificacao||(i.qtd>0&&!i.valor_total),qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
 function acharProdutoDaNota(i,cnpj){
   const v=vincularItemAuto(i,cnpj);if(v.produto_id&&produto(v.produto_id))return v;
   const p=(i.ean&&REF.produtos.find(p=>p.ean===i.ean))||(i.codigo&&REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===i.codigo.toUpperCase()&&norm(p.nome)===norm(i.nome)))||REF.produtos.find(p=>norm(p.nome)===norm(i.descricao)||norm(p.nome)===norm(i.nome));
@@ -287,21 +287,29 @@ async function lerEspelhoPedido(f){
     window._rb_desenhar();
   }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
 }
+async function lerNotasRecebimento(fs){for(const f of fs)await lerNotaRecebimento(f);}
 async function lerNotaRecebimento(f){
-  const st=$('rb_nfst');st.innerHTML='<span class="mut">Lendo a nota'+(/xml/i.test(f.type+f.name)?'':' com IA (pode levar até 1 minuto)')+'…</span>';
+  const R=window._rb;R.notas=R.notas||[];const st=$('rb_nfst');
+  const linha=document.createElement('div');linha.style.marginTop='4px';linha.innerHTML='<span class="mut">Lendo '+esc(f.name)+(/xml/i.test(f.type+f.name)?'':' com IA (pode levar até 1 minuto)')+'…</span>';
+  if(!R.notas.length)st.innerHTML='';st.appendChild(linha);
   try{
     const n=/\.xml$/i.test(f.name)||/xml/.test(f.type)?lerNotaXML(await f.text()):await lerNotaIA(f);
     if(!n.itens.length)throw new Error('Nenhum item encontrado na nota.');
     const doc='NF '+n.numero+(n.serie?'/'+n.serie:'');
-    $('rb_f').value=n.forn.nome||'';$('rb_doc').value=n.numero?doc:'';
-    window._rb.forn=n.forn;window._rb.nota=n;
-    let auto=0,novos=0;for(const i of n.itens){const v=acharProdutoDaNota(i,n.forn.cnpj);if(v){incluirItemNota(i,v.produto_id,v.fator);auto++;}else{incluirItemNota(i,null,1);novos++;}}
-    let dup=[];if(n.numero)try{dup=await q(sb.from('fl_compras').select('id,data').eq('documento',doc).ilike('fornecedor',n.forn.nome||'%'));}catch{}
-    st.innerHTML=`<span class="tag v">Lida por ${n.origem}</span> ${esc(doc)} · ${esc(n.forn.nome||'')} ${n.forn.cnpj?'('+esc(n.forn.cnpj)+')':''} · ${n.itens.length} itens (${auto} já cadastrados, ${novos} novos)${n.total?' · total '+brl(n.total):''}`+
+    if(R.notas.some(x=>x.chave&&x.chave===n.chave||(x.numero===n.numero&&x.forn.cnpj===n.forn.cnpj)))throw new Error(doc+' já foi lida nesta entrada.');
+    const primeira=!R.notas.length;R.notas.push(n);
+    if(primeira||!val('rb_f')){$('rb_f').value=n.forn.nome||'';R.forn=n.forn;}
+    else if(R.forn?.cnpj&&n.forn.cnpj&&R.forn.cnpj!==n.forn.cnpj)n.obs=((n.obs||'')+' Atenção: esta nota é de outro fornecedor (CNPJ '+n.forn.cnpj+').').trim();
+    $('rb_doc').value=R.notas.filter(x=>x.numero).map(x=>'NF '+x.numero+(x.serie?'/'+x.serie:'')).join(' + ');
+    R.nota=R.notas[0];
+    let auto=0,novos=0,bon=0;for(const i of n.itens){if(i.bonificacao)bon++;const v=acharProdutoDaNota(i,n.forn.cnpj);if(v){incluirItemNota(i,v.produto_id,v.fator);auto++;}else{incluirItemNota(i,null,1);novos++;}}
+    let dup=[];if(n.numero)try{dup=await q(sb.from('fl_compras').select('id,data,documento').ilike('documento','%'+doc+'%').ilike('fornecedor',n.forn.nome||'%'));}catch{}
+    linha.innerHTML=`<span class="tag v">Lida por ${n.origem}</span> ${n.bonificacao?'<span class="tag b">nota de bonificação</span> ':''}${esc(doc)} · ${esc(n.forn.nome||'')} ${n.forn.cnpj?'('+esc(n.forn.cnpj)+')':''} · ${n.itens.length} itens (${auto} já cadastrados, ${novos} novos${bon&&!n.bonificacao?', '+bon+' bonificados':''})${n.total?' · total '+brl(n.total):''}`+
       (n.emissao?' · emissão '+fd(n.emissao):'')+(dup.length?`<div class="aviso" style="margin-top:6px">Já existe entrada com ${esc(doc)} deste fornecedor (compra ${dup.map(d=>d.id).join(', ')}). Confira para não lançar duas vezes.</div>`:'')+
+      (n.bonificacao?'<div class="mut peq">Itens desta nota entram na coluna "Bonificado", sem custo: diluem o custo médio dos itens pagos.</div>':'')+
       (n.obs?`<div class="aviso" style="margin-top:6px">${esc(n.obs)}</div>`:'')+(n.origem==='IA'?'<div class="mut peq" style="margin-top:4px">Leitura por IA: confira quantidades e custos com a nota antes de confirmar.</div>':'');
-    statusFornecedor();if(window._rb.fornecedores&&!fornecedorDoRecebimento())fichaFornecedorRb();window._rb_desenhar();
-  }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
+    statusFornecedor();if(R.fornecedores&&!fornecedorDoRecebimento()&&!$('rf_nome'))fichaFornecedorRb();window._rb_desenhar();
+  }catch(e){linha.innerHTML=`<span style="color:var(--red)">Não foi possível ler ${esc(f.name)}: ${esc(msgErro(e))}</span>`;}
 }
 // --- remessas
 const ST_REM={aberta:['Aberta',''],separada:['Separada (reservada)','b'],em_transito:['Em trânsito','a'],recebida:['Recebida','v'],divergente:['Com divergência','r'],cancelada:['Cancelada','']};
