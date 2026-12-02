@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
       headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: MODELO, max_tokens: 16000, system: INSTRUCOES,
-        tools: [FERRAMENTA], tool_choice: { type: "tool", name: "registrar_nota" },
+        tools: [FERRAMENTA], tool_choice: { type: "auto" },
         messages: [{ role: "user", content: [bloco, { type: "text", text: "Leia esta nota fiscal e registre os dados." }] }],
       }),
     });
