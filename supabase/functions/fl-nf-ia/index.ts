@@ -18,6 +18,13 @@ const FERRAMENTA = {
     properties: {
       fornecedor: { type: "string", description: "Razão social do EMITENTE (quem vendeu)" },
       cnpj_fornecedor: { type: "string", description: "CNPJ/CPF do emitente, só dígitos" },
+      fornecedor_fantasia: { type: "string", description: "Nome fantasia do emitente, se aparecer" },
+      fornecedor_ie: { type: "string", description: "Inscrição estadual do emitente" },
+      fornecedor_endereco: { type: "string", description: "Logradouro, número e bairro do emitente" },
+      fornecedor_cidade: { type: "string" },
+      fornecedor_uf: { type: "string", description: "Sigla do estado, 2 letras" },
+      fornecedor_cep: { type: "string", description: "só dígitos" },
+      fornecedor_telefone: { type: "string" },
       destinatario: { type: "string" },
       cnpj_destinatario: { type: "string", description: "só dígitos" },
       numero: { type: "string", description: "Número da NF" },
@@ -38,7 +45,10 @@ const FERRAMENTA = {
           properties: {
             codigo: { type: "string", description: "Código do produto do fornecedor (coluna CÓDIGO)" },
             ean: { type: "string", description: "Código de barras (GTIN/EAN) se aparecer; senão vazio" },
-            descricao: { type: "string" },
+            descricao: { type: "string", description: "Descrição exatamente como está na nota" },
+            nome_cadastro: { type: "string", description: "Nome limpo para o cadastro do produto: sem códigos internos, sem abreviações confusas, com marca, modelo, tamanho/voltagem/cor quando houver. Ex.: 'Fone de Ouvido Bluetooth X1 Preto'" },
+            marca: { type: "string", description: "Marca do produto, se identificável" },
+            categoria: { type: "string", description: "Categoria curta do produto (ex.: Eletrônicos, Ração, Vinho, Acessórios)" },
             ncm: { type: "string" },
             cfop: { type: "string" },
             unidade: { type: "string", description: "UN, CX, PCT, KG…" },
@@ -62,6 +72,7 @@ Leia TODOS os itens da tabela "Dados dos produtos/serviços", inclusive os que c
 Números no formato brasileiro (1.234,56) devem virar número (1234.56). Quantidades podem ter casas decimais.
 Não invente: se um campo não estiver legível, deixe vazio e explique em "observacoes".
 Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
+Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria (os produtos novos serão cadastrados com esses dados).
 Responda apenas chamando a ferramenta registrar_nota.`;
 
 Deno.serve(async (req) => {
@@ -97,7 +108,7 @@ Deno.serve(async (req) => {
     if (!uso) return json({ erro: "A IA não conseguiu ler a nota. Tente uma foto mais nítida ou o PDF." }, 422);
     const n = uso.input;
     const dig = (s?: string) => (s ?? "").replace(/\D/g, "");
-    n.cnpj_fornecedor = dig(n.cnpj_fornecedor); n.cnpj_destinatario = dig(n.cnpj_destinatario);
+    n.cnpj_fornecedor = dig(n.cnpj_fornecedor); n.fornecedor_cep = dig(n.fornecedor_cep); n.cnpj_destinatario = dig(n.cnpj_destinatario);
     n.chave = dig(n.chave); if (n.chave.length !== 44) n.chave = "";
     n.itens = (n.itens ?? []).map((i: any) => ({ ...i, ean: /^\d{8,14}$/.test(dig(i.ean)) ? dig(i.ean) : "" }));
     if (d.stop_reason === "max_tokens") n.observacoes = ((n.observacoes ?? "") + " A nota é muito longa: confira se todos os itens vieram.").trim();

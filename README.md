@@ -26,8 +26,13 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - **Usuários e permissões** (Administrador): convidar por e-mail, perfil, operações, permissões específicas (custo, desconto, cancelamento), ativar/desativar. Tudo validado no banco (RLS + funções).
 - "Vendas e Marketplace" saiu do menu; o histórico continua em Conciliação → Histórico de vendas.
 
+## Fornecedores e cadastro automático (Parte 3 — `supabase/schema_fornecedores.sql`, rodar depois de `schema_operacoes.sql`)
+- Recebimento pela nota: fornecedor sem cadastro é cadastrado (CNPJ, IE, endereço, cidade/UF) e produtos sem cadastro são criados com SKU (código do fornecedor), nome limpo sugerido pela IA, marca, categoria, EAN, NCM e custo — tudo dentro da mesma operação de `fl_compra_criar`. O vínculo código do fornecedor → produto é gravado para as próximas notas.
+- Roca Imports → aba Fornecedores: lista e edição.
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
+- `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.
 - `tests/db_cenarios.sql` + `tests/concorrencia_pdv.sh` — cenários do roteiro direto no banco (base de teste local).
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
