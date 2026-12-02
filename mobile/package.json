@@ -1,0 +1,27 @@
+{
+  "name": "fl-gestao-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App FL Gestão (iPhone e Android) — Capacitor",
+  "scripts": {
+    "web": "node scripts/montar-www.js",
+    "sync": "npm run web && npx cap sync",
+    "icones": "npx capacitor-assets generate --iconBackgroundColor '#0a0a0a' --splashBackgroundColor '#0a0a0a'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/barcode-scanner": "^4.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/network": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@supabase/supabase-js": "^2.120.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0"
+  }
+}

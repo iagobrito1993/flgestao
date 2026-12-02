@@ -1,0 +1,12 @@
+{
+  "appId": "br.com.flgestao.app",
+  "appName": "FL Gestão",
+  "webDir": "www",
+  "backgroundColor": "#ffffff",
+  "ios": { "contentInset": "never", "scheme": "FL Gestão" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#0a0a0a", "showSpinner": false },
+    "StatusBar": { "style": "LIGHT", "overlaysWebView": true }
+  }
+}

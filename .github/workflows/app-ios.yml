@@ -1,0 +1,79 @@
+# Gera o app do iPhone na nuvem (Mac do GitHub) e envia para o App Store Connect / TestFlight.
+# Rodar em: Actions → "App iPhone (App Store)" → Run workflow.
+# Segredos necessários (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID       — Team ID da conta Apple Developer (10 caracteres)
+#   ASC_KEY_ID          — Key ID da chave da API do App Store Connect
+#   ASC_ISSUER_ID       — Issuer ID da chave
+#   ASC_KEY_P8          — conteúdo do arquivo AuthKey_XXXX.p8
+name: App iPhone (App Store)
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão exibida na loja (ex.: 1.0.0)"
+        required: true
+        default: "1.0.0"
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Conferir segredos
+        env:
+          T: ${{ secrets.APPLE_TEAM_ID }}
+          K: ${{ secrets.ASC_KEY_ID }}
+          I: ${{ secrets.ASC_ISSUER_ID }}
+          P: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for v in T K I P; do [ -n "${!v}" ] || { echo "::error::Falta cadastrar os segredos da Apple (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8)"; exit 1; }; done
+      - name: Montar o site dentro do app
+        working-directory: mobile
+        run: |
+          npm ci
+          node scripts/montar-www.js
+          npx cap sync ios
+      - name: Chave da API da Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+      - name: Compilar (archive)
+        working-directory: mobile/ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/FLGestao.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="${{ github.event.inputs.versao }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive
+      - name: Enviar para o App Store Connect (TestFlight)
+        working-directory: mobile
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          sed "s/__TEAM_ID__/$TEAM/" ios-ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FLGestao.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Enviado. Em 10 a 30 minutos o build aparece no App Store Connect → TestFlight."
+      - name: Apagar chave
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

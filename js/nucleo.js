@@ -120,13 +120,14 @@ function telaLogin(msg,ok){
   ${rec?'':`<div class="campo"><label>Senha</label><input id="l_senha" type="password" minlength="8" autocomplete="${cad?'new-password':'current-password'}" required></div>`}
   <div class="erro" id="l_erro" style="${ok?'color:var(--grn)':''}">${esc(msg||'')}</div>
   <button class="pri" id="l_ok">${cad?'Criar acesso':rec?'Enviar link':'Entrar'}</button></form>
-  <div class="alt">${cad||rec?'<button class="lk" data-m="entrar">Voltar</button>':'<button class="lk" data-m="criar">Criar acesso</button> · <button class="lk" data-m="esqueci">Esqueci a senha</button>'}</div></div>`;
+  <div class="alt">${cad||rec?'<button class="lk" data-m="entrar">Voltar</button>':(NATIVO?'':'<button class="lk" data-m="criar">Criar acesso</button> · ')+'<button class="lk" data-m="esqueci">Esqueci a senha</button>'}</div>
+  <div class="alt" style="margin-top:6px;font-size:12px"><a href="https://flgestao.com.br/privacidade.html" target="_blank" rel="noopener" style="color:inherit">Política de privacidade</a> · <a href="https://flgestao.com.br/suporte.html" target="_blank" rel="noopener" style="color:inherit">Suporte</a></div></div>`;
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{modoLogin=b.dataset.m;telaLogin();});
   $('fl').onsubmit=async e=>{e.preventDefault();const b=$('l_ok');b.disabled=true;$('l_erro').textContent='';const email=val('l_email');
     try{
-      if(cad){const {data,error}=await sb.auth.signUp({email,password:$('l_senha').value,options:{data:{nome:val('l_nome')},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
+      if(cad){const {data,error}=await sb.auth.signUp({email,password:$('l_senha').value,options:{data:{nome:val('l_nome')},emailRedirectTo:urlRetorno()}});if(error)throw error;
         if(!data.session){modoLogin='entrar';return telaLogin('Acesso criado. Confirme pelo link enviado ao seu e-mail e depois entre.',true);}}
-      else if(rec){const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;return telaLogin('Link enviado. Confira seu e-mail.',true);}
+      else if(rec){const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:urlRetorno()});if(error)throw error;return telaLogin('Link enviado. Confira seu e-mail.',true);}
       else{const {error}=await sb.auth.signInWithPassword({email,password:$('l_senha').value});if(error)throw error;}
     }catch(err){$('l_erro').textContent=/Invalid login/i.test(err.message)?'E-mail ou senha incorretos.':msgErro(err);b.disabled=false;}};
 }

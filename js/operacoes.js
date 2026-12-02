@@ -223,7 +223,7 @@ TELAS.pdv=async function(){
   PDV.loja=loja.id;PDV.prods=await rpc('fl_pdv_produtos',{p_local:loja.id});if(!PDV.chave)PDV.chave=novaChave();
   const podeDesc=master()||pf().pode_desconto;
   $('conteudo').innerHTML=`<div class="pdv"><div class="secao"><h2>Venda no balcão <small>${esc(loja.nome)} · operador ${esc(pf().nome||pf().email)}</small></h2>
-    <div class="campo"><label>Buscar vinho (nome, SKU ou código de barras) — Enter adiciona</label><input id="pv_b" autocomplete="off" placeholder="Bipe ou digite"></div>
+    <div class="campo"><label>Buscar vinho (nome, SKU ou código de barras) — Enter adiciona</label><div class="pv-busca"><input id="pv_b" autocomplete="off" placeholder="Bipe ou digite">${NATIVO?'<button id="pv_cam" type="button">Câmera</button>':''}</div></div>
     <div id="pv_res"></div><div id="pv_itens"></div>
     <div class="c2" style="margin-top:10px"><div class="campo"><label>Desconto (R$)${podeDesc?'':' — sem permissão'}</label><input id="pv_desc" inputmode="decimal" value="0" ${podeDesc?'':'disabled'}></div>
      <div class="campo"><label>Cliente (opcional)</label><input id="pv_cli"></div></div>
@@ -238,6 +238,10 @@ TELAS.pdv=async function(){
     $('pv_res').innerHTML=r.length?`<div class="lista-res">${r.map(p=>`<button data-p="${p.produto_id}"><span>${esc(p.nome)} <small class="mut">${esc(p.sku||'')}${p.safra?' · '+p.safra:''}</small></span><span>${p.preco!=null?brl(+p.preco):'<span class="tag r">sem preço</span>'} · <b>${nf(+p.disponivel)}</b> em Cuiabá</span></button>`).join('')}</div>`:'<div class="mut peq">Nada encontrado.</div>';
     $('pv_res').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{addPDV(b.dataset.p);busca.value='';$('pv_res').innerHTML='';busca.focus();});};
   busca.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const r=achar(busca.value.trim());if(r.length){addPDV(r[0].produto_id);busca.value='';$('pv_res').innerHTML='';}};
+  if($('pv_cam'))$('pv_cam').onclick=async()=>{try{const cod=await lerCodigoBarras();if(!cod)return;const r=achar(cod);
+      if(r.length){addPDV(r[0].produto_id);vibrar('ok');busca.value='';$('pv_res').innerHTML='';}
+      else{vibrar('erro');busca.value=cod;busca.oninput();$('pv_e').textContent=`Código ${cod} não encontrado entre os vinhos da loja.`;}}
+    catch(e){const m=String(e&&e.message||e);if(!/cancel/i.test(m))$('pv_e').textContent='Não foi possível usar a câmera: '+m;}};
   document.querySelectorAll('.formas [data-f]').forEach(b=>b.onclick=()=>{PDV.forma=b.dataset.f;document.querySelectorAll('.formas [data-f]').forEach(x=>x.classList.toggle('on',x===b));desenharPDV();});
   $('pv_desc').oninput=desenharPDV;
   $('pv_ok').onclick=confirmarPDV;
@@ -534,8 +538,8 @@ function modalUsuario(p){
     const ex=(await q(sb.from('fl_perfis').select('*').ilike('email',email)))[0];
     if(ex){await q(sb.from('fl_perfis').update({...d,ativo:true,nome:val('us_n')||ex.nome}).eq('user_id',ex.user_id));fechar();toast('Usuário já tinha conta: acesso liberado.');return ir('usuarios');}
     await q(sb.from('fl_convites').upsert({email,nome:val('us_n')||null,...d,usado_em:null}));
-    const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname,data:{nome:val('us_n')||null}}});
+    const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:urlRetorno(),data:{nome:val('us_n')||null}}});
     fechar();toast(error?'Convite salvo. O e-mail não foi enviado ('+error.message+'): peça para a pessoa usar “Criar acesso” com este e-mail.':'Convite enviado para '+email+'.',7000);ir('usuarios');});
 }
-async function reenviarConvite(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});toast(error?'Não foi possível enviar: '+error.message:'E-mail reenviado.');}
+async function reenviarConvite(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:urlRetorno()}});toast(error?'Não foi possível enviar: '+error.message:'E-mail reenviado.');}
 function apagarConvite(email){confirmar('Excluir convite','O e-mail deixa de receber o perfil no primeiro acesso.','Excluir',async()=>{await q(sb.from('fl_convites').delete().eq('email',email));ir('usuarios');});}

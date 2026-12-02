@@ -2,7 +2,7 @@
 <html lang="pt-BR" translate="no">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="google" content="notranslate">
 <meta name="robots" content="noindex,nofollow">
 <title>FL Gestão</title>
@@ -118,6 +118,19 @@ table.t tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .lista-res{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:10px}.lista-res button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid #eee;border-radius:0;text-align:left;padding:9px 12px}.lista-res button:hover{background:#f4f4f4}
 .pdv-total{display:flex;justify-content:space-between;align-items:center;background:#111;color:#fff;border-radius:10px;padding:12px 16px;margin:10px 0;font-size:15px}.pdv-total b{font-size:22px}.pdv-total small{color:#bbb}
 .pdv-troco{font-size:22px;font-weight:700;padding:6px 0}
+/* aplicativo (iPhone/Android) */
+html.nativo .topo{padding-top:calc(10px + env(safe-area-inset-top))}
+html.nativo .lado{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+html.nativo .conteudo{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+html.nativo body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+html.nativo input,html.nativo select,html.nativo textarea{font-size:16px}
+#sem-net{position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b42318;color:#fff;font-size:13px;text-align:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.pv-busca{display:flex;gap:8px}.pv-busca input{flex:1;min-width:0}
+@media (max-width:600px){
+ .topo h1{font-size:16px;line-height:1.2}.topo .quem>span{display:none}.topo .quem{gap:6px}
+ .secao{overflow-x:auto}#pv_itens table.t td,#pv_itens table.t th{padding:6px 4px}
+ .pdv h2 small{display:block;margin-top:2px}
+}
 @media print{.lado,.topo,.filtros,.rodape,.abas2,.barra-acoes,#toast{display:none!important}.ov{position:static;background:none;padding:0}.modal{box-shadow:none;max-width:none}.app>.principal{display:block}#raiz:has(.ov:not(.oculto)) .app{display:none}}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
 .demo{background:#fde68a;color:#78350f;font-weight:700;padding:2px 8px;border-radius:6px;font-size:11px}
@@ -127,6 +140,7 @@ table.t tfoot td{font-weight:700;border-top:2px solid var(--line)}
 <div id="raiz"><div class="login"><div class="logo"></div><h1>FL Gestão</h1><div class="sub">Carregando…</div></div></div>
 <div id="ov" class="ov oculto"><div id="modal" class="modal"></div></div>
 <div id="toast" class="toast oculto"></div>
+<script src="js/nativo.js"></script>
 <script src="js/conc_logic.js"></script>
 <script src="js/nucleo.js"></script>
 <script src="js/painel.js"></script>

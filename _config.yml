@@ -1,0 +1,5 @@
+exclude:
+  - mobile
+  - tests
+  - README.md
+  - RECUPERACAO.md
