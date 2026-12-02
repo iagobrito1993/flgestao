@@ -1,0 +1,108 @@
+// FL Gestão — leitura de nota fiscal (DANFE em PDF ou foto) por IA, para o recebimento de mercadoria.
+// Segredo necessário (Supabase → Edge Functions → Secrets): ANTHROPIC_API_KEY
+// Opcional: FL_IA_MODELO (padrão claude-sonnet-5-5)
+// Deploy com "Verify JWT" LIGADO. A função também confere se o usuário está ativo no FL Gestão.
+// Não grava nada: só devolve os dados lidos para o usuário conferir na tela.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+const MODELO = Deno.env.get("FL_IA_MODELO") ?? "claude-sonnet-5-5";
+
+const FERRAMENTA = {
+  name: "registrar_nota",
+  description: "Registra os dados lidos da nota fiscal (DANFE / NF-e / cupom / pedido de compra).",
+  input_schema: {
+    type: "object",
+    properties: {
+      fornecedor: { type: "string", description: "Razão social do EMITENTE (quem vendeu)" },
+      cnpj_fornecedor: { type: "string", description: "CNPJ/CPF do emitente, só dígitos" },
+      destinatario: { type: "string" },
+      cnpj_destinatario: { type: "string", description: "só dígitos" },
+      numero: { type: "string", description: "Número da NF" },
+      serie: { type: "string" },
+      chave: { type: "string", description: "Chave de acesso com 44 dígitos, só dígitos (vazio se não legível)" },
+      emissao: { type: "string", description: "Data de emissão AAAA-MM-DD" },
+      valor_produtos: { type: "number" },
+      desconto: { type: "number" },
+      frete: { type: "number" },
+      outras: { type: "number", description: "seguro + outras despesas" },
+      ipi: { type: "number" },
+      icms_st: { type: "number" },
+      valor_total: { type: "number", description: "Valor total da nota" },
+      itens: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            codigo: { type: "string", description: "Código do produto do fornecedor (coluna CÓDIGO)" },
+            ean: { type: "string", description: "Código de barras (GTIN/EAN) se aparecer; senão vazio" },
+            descricao: { type: "string" },
+            ncm: { type: "string" },
+            cfop: { type: "string" },
+            unidade: { type: "string", description: "UN, CX, PCT, KG…" },
+            qtd: { type: "number" },
+            valor_unit: { type: "number" },
+            valor_total: { type: "number" },
+            desconto: { type: "number" },
+            ipi: { type: "number" },
+          },
+          required: ["descricao", "qtd", "valor_unit", "valor_total"],
+        },
+      },
+      observacoes: { type: "string", description: "Avisos sobre partes ilegíveis ou dúvidas na leitura" },
+    },
+    required: ["fornecedor", "itens"],
+  },
+};
+
+const INSTRUCOES = `Você lê notas fiscais brasileiras (DANFE de NF-e, NFC-e, cupom ou pedido) para dar entrada de mercadoria no estoque.
+Leia TODOS os itens da tabela "Dados dos produtos/serviços", inclusive os que continuam em outras páginas, na ordem.
+Números no formato brasileiro (1.234,56) devem virar número (1234.56). Quantidades podem ter casas decimais.
+Não invente: se um campo não estiver legível, deixe vazio e explique em "observacoes".
+Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
+Responda apenas chamando a ferramenta registrar_nota.`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    if (!KEY) return json({ erro: "Leitura por IA não configurada: falta o segredo ANTHROPIC_API_KEY no Supabase." }, 500);
+    const auth = req.headers.get("Authorization") ?? "";
+    const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+    const { data: ud } = await u.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
+    if (!ud?.user) return json({ erro: "Faça login novamente." }, 401);
+    const { data: ok } = await u.rpc("fl_pode_roca");
+    if (!ok) return json({ erro: "Usuário sem acesso ao recebimento da Roca." }, 403);
+
+    const { arquivo, tipo } = await req.json();
+    if (!arquivo || !tipo) return json({ erro: "Arquivo não enviado." }, 400);
+    if (arquivo.length > 28_000_000) return json({ erro: "Arquivo grande demais (máx. ~20 MB)." }, 400);
+    const bloco = tipo === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: arquivo } }
+      : { type: "image", source: { type: "base64", media_type: tipo, data: arquivo } };
+
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: MODELO, max_tokens: 16000, system: INSTRUCOES,
+        tools: [FERRAMENTA], tool_choice: { type: "tool", name: "registrar_nota" },
+        messages: [{ role: "user", content: [bloco, { type: "text", text: "Leia esta nota fiscal e registre os dados." }] }],
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) return json({ erro: "IA indisponível: " + (d?.error?.message ?? r.status) }, 502);
+    const uso = (d.content ?? []).find((c: any) => c.type === "tool_use");
+    if (!uso) return json({ erro: "A IA não conseguiu ler a nota. Tente uma foto mais nítida ou o PDF." }, 422);
+    const n = uso.input;
+    const dig = (s?: string) => (s ?? "").replace(/\D/g, "");
+    n.cnpj_fornecedor = dig(n.cnpj_fornecedor); n.cnpj_destinatario = dig(n.cnpj_destinatario);
+    n.chave = dig(n.chave); if (n.chave.length !== 44) n.chave = "";
+    n.itens = (n.itens ?? []).map((i: any) => ({ ...i, ean: /^\d{8,14}$/.test(dig(i.ean)) ? dig(i.ean) : "" }));
+    if (d.stop_reason === "max_tokens") n.observacoes = ((n.observacoes ?? "") + " A nota é muito longa: confira se todos os itens vieram.").trim();
+    return json({ nota: n });
+  } catch (e) {
+    return json({ erro: String((e as Error)?.message ?? e) }, 500);
+  }
+});

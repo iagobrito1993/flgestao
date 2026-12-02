@@ -8,6 +8,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `index.html` + `js/*.js` — site (estático, sem build). `js/fl.js`: caixa da loja, expedição, Amazon/Shopee.
 - `supabase/schema.sql` — banco: tabelas, permissões (RLS), custo médio, baixa automática de estoque, expedição, caixa. Idempotente.
 - `supabase/functions/fl-ml/index.ts` — integração Mercado Livre/Mercado Pago (somente leitura). Segredos: ML_CLIENT_ID, ML_CLIENT_SECRET, FL_SITE_URL.
+- `supabase/functions/fl-nf-ia/index.ts` — leitura da nota fiscal (PDF/foto da DANFE) por IA no recebimento da Roca. Segredo: ANTHROPIC_API_KEY (opcional FL_IA_MODELO). Verify JWT ligado. Não grava nada.
 
 ## Regras principais
 - Toda venda concluída baixa o estoque sozinha: Flex/Agência/Turbo/Coleta saem do depósito da empresa; balcão sai da Loja Cuiabá; Full só baixa se houver local Full cadastrado para a conta. Cancelou/devolveu → estoque volta.
@@ -19,7 +20,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 
 ## Operações (Parte 2 — `supabase/schema_operacoes.sql`, rodar depois de `schema.sql`)
 - **Início**: cada usuário vê só as operações liberadas.
-- **Roca Imports** (perfil Operacional Roca): produtos por SKU (sem duplicar), recebimento com entregas parciais, estoque por local e conta (físico, reservado, disponível, em trânsito, pendente de conferência) com histórico, remessas para São Paulo e para o Full (separação reserva, saída põe em trânsito, chegada registra o recebido e deixa a diferença pendente de conferência). Cliques repetidos não duplicam movimentação.
+- **Roca Imports** (perfil Operacional Roca): produtos por SKU (sem duplicar), recebimento com entregas parciais e leitura da nota fiscal (XML direto; PDF/foto pela IA, com vínculo automático por código do fornecedor/EAN/SKU e cadastro rápido dos itens novos), estoque por local e conta (físico, reservado, disponível, em trânsito, pendente de conferência) com histórico, remessas para São Paulo e para o Full (separação reserva, saída põe em trânsito, chegada registra o recebido e deixa a diferença pendente de conferência). Cliques repetidos não duplicam movimentação.
 - **FL Adega → Abrir PDV** (perfil Operador de PDV): busca por nome/SKU/código de barras com preço e disponível em Cuiabá, desconto só com permissão, troco no dinheiro, venda + pagamento + baixa numa única operação com chave anti-duplicidade, resumo da venda, fechamento de caixa por forma de pagamento, cancelamento com permissão e motivo (estorno único).
 - **Conciliação** (Financeiro): importar arquivo de vendas (CSV/XLSX, com mapeamento de colunas, prévia e erro por linha) e extrato bancário (CSV/OFX); reimportação/sobreposição não duplica; conferência dos repasses (vínculo automático só por identificador; valor igual vira sugestão com confirmação manual + anexo/justificativa); Ganho em R$ e Margem (%) com base explícita e detalhamento.
 - **Usuários e permissões** (Administrador): convidar por e-mail, perfil, operações, permissões específicas (custo, desconto, cancelamento), ativar/desativar. Tudo validado no banco (RLS + funções).

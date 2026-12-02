@@ -125,6 +125,9 @@ function abrirCompra(c){
 function modalRecebimento(){
   const locs=locaisRoca().filter(l=>l.tipo!=='full');window._rb={chave:novaChave(),itens:[]};
   abrir(`<h2>Receber mercadoria</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
+   <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal com IA</b> — arraste aqui o XML, o PDF ou a foto da DANFE, ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Nada é gravado antes de você confirmar.</div>
+     <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
+   <div id="rb_sv"></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f"></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
    <div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>Produto</label>${campoProduto('rb_p')}</div></div>
    <div id="rb_it"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button onclick="modalProdutoRoca()">+ Cadastrar produto</button><button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
@@ -138,13 +141,86 @@ function modalRecebimento(){
   const add=()=>{const p=acharProduto(val('rb_p'));if(!p){if(val('rb_p'))toast('Produto não encontrado. Cadastre antes.');return;}
     if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
+  const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
+  dz.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)lerNotaRecebimento(f);});
+  $('rb_nf').onchange=e=>{const f=e.target.files[0];if(f)lerNotaRecebimento(f);e.target.value='';};
   $('rb_ok').onclick=()=>rodar($('rb_ok'),async()=>{const it=window._rb.itens;
+    if(window._rb.semVinc&&window._rb.semVinc.length)throw new Error(window._rb.semVinc.length+' item(ns) da nota ainda sem produto: vincule, cadastre ou ignore antes de confirmar.');
     if(!val('rb_f'))throw new Error('Informe o fornecedor.');if(!it.length)throw new Error('Inclua ao menos um produto.');
     for(const i of it){if(!(i.qtd>0))throw new Error('Quantidade comprada inválida.');if(i.recebido<0||i.recebido>i.qtd)throw new Error('Chegou agora não pode passar do comprado.');}
     const id=await rpc('fl_compra_criar',{p:{fornecedor:val('rb_f'),documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
       itens:it.map(i=>({produto_id:i.produto_id,qtd:i.qtd,recebido:i.recebido,custo_unit:i.custo_unit}))}});
     fechar();toast('Entrada registrada (compra '+id+').');abaRoca='recebimentos';ir('roca');});
 }
+// --- leitura da nota fiscal no recebimento (XML direto; PDF/foto pela IA)
+function arquivoBase64(blob){return new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=er;r.readAsDataURL(blob);});}
+async function reduzirImagem(f){ // fotos de celular: no máx. 2200px, JPEG
+  try{const bmp=await createImageBitmap(f);const s=Math.min(1,2200/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(ok=>c.toBlob(b=>ok(b||f),'image/jpeg',0.88));}catch{return f;}}
+async function lerNotaIA(f){
+  let blob=f,tipo=f.type;
+  if(tipo==='application/pdf'||/\.pdf$/i.test(f.name))tipo='application/pdf';
+  else if(/^image\//.test(tipo)){blob=await reduzirImagem(f);tipo=blob.type||'image/jpeg';if(!/^image\/(jpeg|png|gif|webp)$/.test(tipo)){blob=await reduzirImagem(f);tipo='image/jpeg';}}
+  else throw new Error('Envie o XML, o PDF ou uma foto da nota.');
+  if(blob.size>20e6)throw new Error('Arquivo maior que 20 MB.');
+  const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo}});
+  if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
+  if(data.erro)throw new Error(data.erro);
+  const n=data.nota;const soma2=soma(n.itens,i=>+i.valor_total||0)||1;const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0);
+  return {fornecedor:n.fornecedor,cnpj:n.cnpj_fornecedor||'',numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',
+    itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
+      return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',unidade:(i.unidade||'UN').toUpperCase(),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
+}
+function lerNotaXML(t){const n=lerXMLNFe(t);
+  return {fornecedor:n.emit.nome,cnpj:n.emit.doc||'',numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:n.valor_total,obs:n.situacao!=='autorizada'&&n.situacao!=='desconhecida'?'Atenção: nota '+n.situacao+'.':'',origem:'XML',
+    itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',unidade:(i.unidade||'UN').toUpperCase(),qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
+function acharProdutoDaNota(i,cnpj){
+  const v=vincularItemAuto(i,cnpj);if(v.produto_id&&produto(v.produto_id))return v;
+  const p=(i.ean&&REF.produtos.find(p=>p.ean===i.ean))||(i.codigo&&REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===i.codigo.toUpperCase()))||REF.produtos.find(p=>norm(p.nome)===norm(i.descricao));
+  return p?{produto_id:p.id,fator:1}:null;}
+function incluirItemNota(i,pid,fator){fator=+fator||1;const ex=window._rb.itens.find(x=>x.produto_id===pid);const q=i.qtd*fator;
+  const custo=podeCusto()&&i.custo!=null?Math.round(i.custo/fator*10000)/10000:produto(pid)?.custo_aquisicao;
+  if(ex){ex.qtd+=q;ex.recebido+=q;}else window._rb.itens.push({produto_id:pid,qtd:q,recebido:q,custo_unit:custo});}
+async function lerNotaRecebimento(f){
+  const st=$('rb_nfst');st.innerHTML='<span class="mut">Lendo a nota'+(/xml/i.test(f.type+f.name)?'':' com IA (pode levar até 1 minuto)')+'…</span>';
+  try{
+    const n=/\.xml$/i.test(f.name)||/xml/.test(f.type)?lerNotaXML(await f.text()):await lerNotaIA(f);
+    if(!n.itens.length)throw new Error('Nenhum item encontrado na nota.');
+    const doc='NF '+n.numero+(n.serie?'/'+n.serie:'');
+    $('rb_f').value=n.fornecedor||'';$('rb_doc').value=n.numero?doc:'';
+    window._rb.nota=n;window._rb.semVinc=[];
+    for(const i of n.itens){const v=acharProdutoDaNota(i,n.cnpj);if(v)incluirItemNota(i,v.produto_id,v.fator);else window._rb.semVinc.push(i);}
+    let dup=[];if(n.numero)try{dup=await q(sb.from('fl_compras').select('id,data').eq('documento',doc).ilike('fornecedor',n.fornecedor||'%'));}catch{}
+    st.innerHTML=`<span class="tag v">Lida por ${n.origem}</span> ${esc(doc)} · ${esc(n.fornecedor||'')} ${n.cnpj?'('+esc(n.cnpj)+')':''} · ${n.itens.length} itens${n.total?' · total '+brl(n.total):''}`+
+      (n.emissao?' · emissão '+fd(n.emissao):'')+(dup.length?`<div class="aviso" style="margin-top:6px">Já existe entrada com ${esc(doc)} deste fornecedor (compra ${dup.map(d=>d.id).join(', ')}). Confira para não lançar duas vezes.</div>`:'')+
+      (n.obs?`<div class="aviso" style="margin-top:6px">${esc(n.obs)}</div>`:'')+(n.origem==='IA'?'<div class="mut peq" style="margin-top:4px">Leitura por IA: confira quantidades e custos com a nota antes de confirmar.</div>':'');
+    window._rb_desenhar();desenharSemVinculo();
+  }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
+}
+function desenharSemVinculo(){
+  const L=window._rb.semVinc||[];if(!L.length){$('rb_sv').innerHTML='';return;}
+  $('rb_sv').innerHTML=`<div class="aviso" style="margin-bottom:10px"><b>${L.length} item(ns) da nota sem produto no cadastro.</b> Vincule a um produto existente (fica gravado para as próximas notas deste fornecedor), cadastre como novo ou ignore.
+   <datalist id="rb_sv_dl">${REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')}</datalist>
+   <table class="t" style="margin-top:8px"><thead><tr><th>Item da nota</th><th class="n">Qtd</th><th>Produto do cadastro</th><th class="n" title="Quantas unidades do produto vêm em 1 unidade da nota (ex.: caixa com 12 = 12)">Un. por item</th><th></th></tr></thead><tbody>
+   ${L.map((i,k)=>`<tr><td>${esc(i.descricao)}<div class="mut peq">${i.codigo?'cód. '+esc(i.codigo):''}${i.ean?' · EAN '+esc(i.ean):''}${podeCusto()&&i.custo!=null?' · custo '+brl(i.custo):''}</div></td><td class="n">${nfq(i.qtd)} ${esc(i.unidade)}</td>
+     <td><input id="sv_p${k}" list="rb_sv_dl" placeholder="SKU, descrição ou código" autocomplete="off" style="min-width:200px"></td><td class="n"><input id="sv_f${k}" value="1" inputmode="decimal" style="width:60px;text-align:right"></td>
+     <td style="white-space:nowrap"><button class="sm" onclick="svVincular(${k})">Vincular</button> <button class="sm" onclick="svCadastrar(${k})">Cadastrar novo</button> <button class="lk sm" onclick="window._rb.semVinc.splice(${k},1);desenharSemVinculo()">ignorar</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+async function gravarVinculoNota(i,pid,fator){const cnpj=window._rb.nota?.cnpj||'';
+  try{if(i.codigo){await rpc('fl_vincular_codigo',{p_origem:'fornecedor',p_escopo:cnpj,p_codigo:i.codigo,p_produto:pid,p_fator:fator,p_descricao:i.descricao});REF.codigos.push({origem:'fornecedor',escopo:cnpj,codigo:i.codigo,produto_id:pid,fator,status:'confirmado'});}}catch{}}
+async function svVincular(k){const i=window._rb.semVinc[k];const p=acharProduto(val('sv_p'+k));const fator=num(val('sv_f'+k));
+  if(!p)return toast('Escolha um produto da lista (ou cadastre um novo).');if(!(fator>0))return toast('Unidades por item inválido.');
+  incluirItemNota(i,p.id,fator);window._rb.semVinc.splice(k,1);gravarVinculoNota(i,p.id,fator);window._rb_desenhar();desenharSemVinculo();}
+async function svCadastrar(k){const i=window._rb.semVinc[k];
+  let sku=(i.codigo||i.ean||'').toUpperCase().trim();
+  if(!sku||REF.produtos.some(p=>p.sku&&p.sku.toUpperCase()===sku)){const s=prompt('SKU para o novo produto "'+i.descricao+'":',sku);if(!s)return;sku=s.toUpperCase().trim();}
+  if(REF.produtos.some(p=>p.sku&&p.sku.toUpperCase()===sku))return toast('Este SKU já existe: use "Vincular".');
+  if(i.ean){const o=REF.produtos.find(p=>p.ean===i.ean);if(o)return toast('Código de barras já usado por: '+o.nome+'. Use "Vincular".');}
+  const d={sku,nome:i.descricao,ean:i.ean||null,unidade:['UN','CX','PCT','KG','L','PAR','KIT'].includes(i.unidade)?i.unidade:'UN'};
+  if(podeCusto()&&i.custo!=null)d.custo_aquisicao=Math.round(i.custo*10000)/10000;
+  try{const r=await q(sb.from('fl_produtos').insert(d).select().single());REF.produtos.push(r);
+    incluirItemNota(i,r.id,1);window._rb.semVinc.splice(k,1);gravarVinculoNota(i,r.id,1);window._rb_desenhar();desenharSemVinculo();toast('Produto '+sku+' cadastrado.');}
+  catch(e){toast(msgErro(e),6000);}}
 // --- remessas
 const ST_REM={aberta:['Aberta',''],separada:['Separada (reservada)','b'],em_transito:['Em trânsito','a'],recebida:['Recebida','v'],divergente:['Com divergência','r'],cancelada:['Cancelada','']};
 async function rocaRemessas(ab){
