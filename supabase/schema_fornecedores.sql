@@ -18,28 +18,14 @@ drop policy if exists r on fl_fornecedores; drop policy if exists w on fl_fornec
 create policy r on fl_fornecedores for select using (fl_logado());
 create policy w on fl_fornecedores for all using (fl_pode_roca() or fl_tem('compras','financeiro')) with check (fl_pode_roca() or fl_tem('compras','financeiro'));
 
--- Acha o fornecedor pelo CNPJ (ou pelo nome, se não houver CNPJ); se não existir, cadastra.
--- Completa campos vazios de um cadastro existente com os dados novos.
-create or replace function fl_fornecedor_garantir(p jsonb) returns bigint language plpgsql security definer set search_path=public as $$
-declare fid bigint; doc text:=nullif(regexp_replace(coalesce(p->>'cnpj',''),'\D','','g'),''); nm text:=nullif(trim(coalesce(p->>'nome','')),'');
-begin
-  if not (fl_pode_roca() or fl_tem('compras','financeiro')) then raise exception 'Sem permissão'; end if;
-  if nm is null and doc is null then raise exception 'Informe o fornecedor'; end if;
-  if doc is not null then select id into fid from fl_fornecedores where cnpj=doc; end if;
-  if fid is null and nm is not null then select id into fid from fl_fornecedores where upper(trim(nome))=upper(nm) and (doc is null or cnpj is null or cnpj='') order by id limit 1; end if;
-  if fid is null then
-    insert into fl_fornecedores(cnpj,nome,fantasia,ie,endereco,cidade,uf,cep,telefone,email)
-    values (doc,coalesce(nm,doc),nullif(p->>'fantasia',''),nullif(p->>'ie',''),nullif(p->>'endereco',''),nullif(p->>'cidade',''),
-            nullif(upper(p->>'uf'),''),nullif(regexp_replace(coalesce(p->>'cep',''),'\D','','g'),''),nullif(p->>'telefone',''),nullif(p->>'email',''))
-    returning id into fid;
-  else
-    update fl_fornecedores set cnpj=coalesce(nullif(cnpj,''),doc), fantasia=coalesce(fantasia,nullif(p->>'fantasia','')), ie=coalesce(ie,nullif(p->>'ie','')),
-      endereco=coalesce(endereco,nullif(p->>'endereco','')), cidade=coalesce(cidade,nullif(p->>'cidade','')), uf=coalesce(uf,nullif(upper(p->>'uf'),'')),
-      cep=coalesce(cep,nullif(regexp_replace(coalesce(p->>'cep',''),'\D','','g'),'')), telefone=coalesce(telefone,nullif(p->>'telefone','')), email=coalesce(email,nullif(p->>'email',''))
-    where id=fid;
-  end if;
-  return fid;
-end $$;
+-- Acha o fornecedor cadastrado pelo id, CNPJ ou nome. O cadastro é feito pela ficha (tela), não aqui.
+drop function if exists fl_fornecedor_garantir(jsonb);
+create or replace function fl_fornecedor_achar(p jsonb) returns bigint language sql stable security definer set search_path=public as $$
+  select coalesce(
+    (select id from fl_fornecedores where id=nullif(p->>'id','')::bigint),
+    (select id from fl_fornecedores where cnpj=nullif(regexp_replace(coalesce(p->>'cnpj',''),'\D','','g'),'')),
+    (select id from fl_fornecedores where upper(trim(nome))=upper(trim(coalesce(p->>'nome',''))) order by id limit 1))
+$$;
 
 -- Acha o produto (EAN ou SKU) ou cadastra um novo. p: {sku,nome,ean,unidade,ncm,marca,categoria}
 create or replace function fl_produto_garantir(p jsonb, p_custo numeric default null) returns uuid language plpgsql security definer set search_path=public as $$
@@ -60,8 +46,8 @@ begin
 end $$;
 
 -- Cria a compra (com quantidades esperadas) e, opcionalmente, já recebe o que chegou.
--- Cadastra o fornecedor e os produtos novos que vierem da nota, e grava o vínculo código do fornecedor → produto.
--- p: {"fornecedor":"X","fornecedor_dados":{cnpj,nome,ie,...},"documento":"NF 1","data":"2026-11-18","local_id":1,"chave":"uuid",
+-- Exige fornecedor cadastrado; cadastra os produtos novos que vierem da nota e grava o vínculo código do fornecedor → produto.
+-- p: {"fornecedor":"X","fornecedor_id":1,"fornecedor_dados":{cnpj,nome},"documento":"NF 1","data":"2026-11-18","local_id":1,"chave":"uuid",
 --     "itens":[{"produto_id":"uuid"|null,"novo":{sku,nome,ean,unidade,ncm,marca,categoria},"qtd":10,"recebido":6,"custo_unit":12.5,
 --              "codigo_forn":"123","descricao_forn":"...","fator":1}]}
 create or replace function fl_compra_criar(p jsonb) returns bigint language plpgsql security definer set search_path=public as $$
@@ -71,7 +57,8 @@ begin
   if coalesce(trim(p->>'fornecedor'),'')='' then raise exception 'Informe o fornecedor'; end if;
   if jsonb_array_length(coalesce(p->'itens','[]'))=0 then raise exception 'Inclua ao menos um produto'; end if;
   if p->>'chave' is not null then select id into cid from fl_compras where chave=p->>'chave'; if cid is not null then return cid; end if; end if;
-  fid:=fl_fornecedor_garantir(coalesce(p->'fornecedor_dados','{}'::jsonb)||jsonb_build_object('nome',trim(p->>'fornecedor')));
+  fid:=fl_fornecedor_achar(coalesce(p->'fornecedor_dados','{}'::jsonb)||jsonb_build_object('id',p->>'fornecedor_id','nome',trim(p->>'fornecedor')));
+  if fid is null then raise exception 'Fornecedor sem cadastro: cadastre o fornecedor antes de dar entrada'; end if;
   select nullif(cnpj,'') into fdoc from fl_fornecedores where id=fid;
   select empresa_id into emp from fl_locais where id=(p->>'local_id')::int;
   insert into fl_compras(empresa_id,fornecedor,fornecedor_id,documento,data,local_id,obs,chave)

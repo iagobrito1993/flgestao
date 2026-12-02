@@ -27,7 +27,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - "Vendas e Marketplace" saiu do menu; o histórico continua em Conciliação → Histórico de vendas.
 
 ## Fornecedores e cadastro automático (Parte 3 — `supabase/schema_fornecedores.sql`, rodar depois de `schema_operacoes.sql`)
-- Recebimento pela nota: fornecedor sem cadastro é cadastrado (CNPJ, IE, endereço, cidade/UF) e produtos sem cadastro são criados com SKU (código do fornecedor), nome limpo sugerido pela IA, marca, categoria, EAN, NCM e custo — tudo dentro da mesma operação de `fl_compra_criar`. O vínculo código do fornecedor → produto é gravado para as próximas notas.
+- Recebimento pela nota: se o fornecedor não tem cadastro, abre a ficha preenchida com os dados da nota (CNPJ, IE, endereço, cidade/UF, telefone) para conferir e salvar; a entrada só é aceita com fornecedor cadastrado (validado no banco). Produtos sem cadastro são criados com SKU (código do fornecedor), nome limpo sugerido pela IA, marca, categoria, EAN, NCM e custo — tudo dentro da mesma operação de `fl_compra_criar`. O vínculo código do fornecedor → produto é gravado para as próximas notas.
 - Roca Imports → aba Fornecedores: lista e edição.
 
 ## Testes
