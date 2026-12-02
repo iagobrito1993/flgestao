@@ -111,8 +111,8 @@ async function rocaRecebimentos(ab){
 function abrirCompra(c){
   const rec=it=>soma(c.fl_compra_receb.flatMap(r=>r.fl_compra_receb_itens).filter(x=>x.item_id===it.id),x=>x.qtd);
   window._rc_chave=novaChave();
-  abrir(`<h2>Compra ${c.id} · ${esc(c.fornecedor)}</h2><div class="sub">${esc(c.documento||'sem documento')} · ${fd(c.data)} · ${esc(local(c.local_id).nome)}</div>
-   ${tabela([{t:'Produto',v:i=>nomeProd(i.produto_id)},{t:'Comprado',v:i=>+i.qtd,n:1,fmt:nfq},{t:'Recebido',v:i=>rec(i),n:1,fmt:nfq},{t:'Pendente',v:i=>i.qtd-rec(i),n:1,fmt:nfq},
+  abrir(`<h2>Compra ${c.id} · ${esc(c.fornecedor)}</h2><div class="sub">${esc(c.documento||'sem documento')} · ${fd(c.data)} · ${esc(local(c.local_id).nome)}${c.pedido?' · pedido '+esc(c.pedido):''}${c.espelho_path?` · <button class="lk" onclick="abrirDoc('${c.espelho_path}')">espelho do pedido</button>`:''}</div>
+   ${tabela([{t:'Produto',v:i=>nomeProd(i.produto_id)},{t:'Comprado',v:i=>+i.qtd,n:1,fmt:nfq},...(c.fl_compra_itens.some(i=>+i.qtd_bonificada)?[{t:'dos quais bonificados',v:i=>+i.qtd_bonificada||0,n:1,fmt:nfq}]:[]),...(podeCusto()?[{t:'Custo nota',v:i=>i.custo_nota==null?null:+i.custo_nota,n:1},{t:'Custo médio',v:i=>i.custo_unit==null?null:+i.custo_unit,n:1}]:[]),{t:'Recebido',v:i=>rec(i),n:1,fmt:nfq},{t:'Pendente',v:i=>i.qtd-rec(i),n:1,fmt:nfq},
      ...(c.status!=='recebida'?[{t:'Chegou agora',v:()=>'',h:i=>i.qtd-rec(i)>0?`<input class="rc_q" data-i="${i.id}" data-max="${i.qtd-rec(i)}" style="width:90px;text-align:right" inputmode="numeric" placeholder="0">`:''}]:[])],c.fl_compra_itens,{rolar:false})}
    <h3 style="font-size:14px">Recebimentos</h3>${tabela([{t:'Data',v:r=>fd(r.data)},{t:'Documento',v:r=>r.documento||''},{t:'Responsável',v:r=>r.responsavel_nome||''},{t:'Unidades',v:r=>soma(r.fl_compra_receb_itens,x=>x.qtd),n:1,fmt:nfq}],c.fl_compra_receb,{rolar:false})}
    ${c.status!=='recebida'?`<div class="c2"><div class="campo"><label>Data da chegada</label><input id="rc_d" type="date" value="${hojeISO()}"></div><div class="campo"><label>Documento desta entrega</label><input id="rc_doc" value="${esc(c.documento||'')}"></div></div>`:''}
@@ -128,6 +128,8 @@ function modalRecebimento(){
   abrir(`<h2>Receber mercadoria</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
    <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal com IA</b> — arraste aqui o XML, o PDF ou a foto da DANFE, ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
      <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
+   <div class="drop" id="rb_ez" style="padding:12px;margin-bottom:12px"><b>Espelho do pedido (bonificações)</b> — se a compra tem bonificação, anexe aqui o PDF ou a foto do espelho do pedido, ou <button class="lk" onclick="$('rb_ep').click()">escolha / fotografe</button>.<div class="mut peq">A IA separa a quantidade paga da bonificada e o sistema calcula o custo médio de cada item (total pago ÷ quantidade paga + bonificada). Também dá para digitar na coluna "Bonificado".</div>
+     <input type="file" id="rb_ep" accept="application/pdf,image/*" class="oculto"><div id="rb_epst" class="peq" style="margin-top:6px"></div></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f" list="rb_f_dl" autocomplete="off"><datalist id="rb_f_dl"></datalist><div id="rb_fst" class="mut peq"></div></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
    <div id="rb_fc"></div>
    <div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>Produto</label>${campoProduto('rb_p')}</div></div>
@@ -136,30 +138,37 @@ function modalRecebimento(){
   $('rb_f').oninput=statusFornecedor;$('rb_f').onchange=statusFornecedor;
   const desenhar=()=>{const R=window._rb;const temNovo=R.itens.some(i=>!i.produto_id);
     $('rb_it').innerHTML=R.itens.length?`${temNovo?'<datalist id="rb_px_dl">'+REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')+'</datalist>':''}
-     <table class="t"><thead><tr><th>Produto</th><th class="n">Comprado</th><th class="n">Chegou agora</th>${podeCusto()?'<th class="n">Custo unit.</th>':''}<th></th></tr></thead><tbody>${R.itens.map((i,k)=>`<tr><td>${i.produto_id?esc((produto(i.produto_id).sku||'')+' · '+nomeProd(i.produto_id))+(i.codigo_forn?`<div class="mut peq">nota: ${esc(i.descricao_forn||'')} (cód. ${esc(i.codigo_forn)}${i.fator!=1?' · ×'+nfq(i.fator):''})</div>`:''):
+     <table class="t"><thead><tr><th>Produto</th><th class="n">Pago</th><th class="n">Bonificado</th><th class="n">Chegou agora</th>${podeCusto()?'<th class="n">Custo nota</th><th class="n" title="Total pago ÷ (pago + bonificado)">Custo médio</th>':''}<th></th></tr></thead><tbody>${R.itens.map((i,k)=>`<tr><td>${i.produto_id?esc((produto(i.produto_id).sku||'')+' · '+nomeProd(i.produto_id))+(i.codigo_forn?`<div class="mut peq">nota: ${esc(i.descricao_forn||'')} (cód. ${esc(i.codigo_forn)}${i.fator!=1?' · ×'+nfq(i.fator):''})</div>`:''):
        `<span class="tag b">NOVO — será cadastrado</span><div class="c2" style="gap:6px;margin-top:4px"><input value="${esc(i.novo.sku)}" placeholder="SKU" title="SKU" style="max-width:130px" onchange="_rb.itens[${k}].novo.sku=this.value.toUpperCase().trim()"><input value="${esc(i.novo.nome)}" title="Nome do cadastro" onchange="_rb.itens[${k}].novo.nome=this.value"></div>
         <div class="mut peq">${[i.novo.marca,i.novo.categoria,i.novo.ean?'EAN '+i.novo.ean:'',i.novo.unidade].filter(Boolean).map(esc).join(' · ')}${i.descricao_forn&&i.descricao_forn!==i.novo.nome?' · nota: '+esc(i.descricao_forn):''}</div>
         <div style="margin-top:4px"><input list="rb_px_dl" placeholder="…ou vincular a um produto já cadastrado" style="max-width:320px" onchange="rbVincularExistente(${k},this.value)"></div>`}</td>
-     <td class="n"><input style="width:80px;text-align:right" value="${i.qtd}" inputmode="numeric" onchange="_rb.itens[${k}].qtd=num(this.value)||0"></td>
-     <td class="n"><input style="width:80px;text-align:right" value="${i.recebido}" inputmode="numeric" onchange="_rb.itens[${k}].recebido=num(this.value)||0"></td>
-     ${podeCusto()?`<td class="n"><input style="width:90px;text-align:right" value="${i.custo_unit??''}" inputmode="decimal" onchange="_rb.itens[${k}].custo_unit=this.value===''?null:num(this.value)"></td>`:''}
+     <td class="n"><input style="width:70px;text-align:right" value="${i.qtd}" inputmode="numeric" onchange="rbQtd(${k},'qtd',this.value)"></td>
+     <td class="n"><input style="width:70px;text-align:right" value="${i.bonus||0}" inputmode="numeric" onchange="rbQtd(${k},'bonus',this.value)">${i.bonusFonte?`<div class="mut peq">${esc(i.bonusFonte)}</div>`:''}</td>
+     <td class="n"><input style="width:70px;text-align:right" value="${i.recebido}" inputmode="numeric" onchange="_rb.itens[${k}].recebido=num(this.value)||0"></td>
+     ${podeCusto()?`<td class="n"><input style="width:85px;text-align:right" value="${i.custo_unit??''}" inputmode="decimal" onchange="_rb.itens[${k}].custo_unit=this.value===''?null:num(this.value);_rb_desenhar()"></td>
+       <td class="n"><b>${custoMedioRb(i)==null?'—':brl(custoMedioRb(i))}</b>${i.bonus>0&&i.custo_unit?`<div class="mut peq">−${nf((1-custoMedioRb(i)/i.custo_unit)*100,1)}%</div>`:''}</td>`:''}
      <td><button class="lk sm" onclick="_rb.itens.splice(${k},1);_rb_desenhar()">remover</button></td></tr>`).join('')}</tbody></table>
+     ${podeCusto()&&R.itens.some(i=>i.bonus>0)?`<div class="mut peq" style="margin-top:6px">Total pago ${brl(soma(R.itens,i=>(i.custo_unit||0)*i.qtd))} · ${nfq(soma(R.itens,i=>i.qtd+(i.bonus||0)))} unidades (${nfq(soma(R.itens,i=>i.bonus||0))} bonificadas). O custo médio entra no estoque.</div>`:''}
      ${temNovo?`<div class="info" style="margin-top:6px">${R.itens.filter(i=>!i.produto_id).length} produto(s) novo(s) serão cadastrados com SKU, nome, código de barras e custo da nota quando você confirmar. Ajuste o SKU/nome se quiser.</div>`:''}`:'<div class="vazio">Adicione os produtos (busque pelo SKU ou bipe o código de barras).</div>';};
   window._rb_desenhar=desenhar;desenhar();
   const add=()=>{const p=acharProduto(val('rb_p'));if(!p){if(val('rb_p'))toast('Produto não encontrado. Cadastre antes.');return;}
-    if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
+    if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,bonus:0,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
   const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
   dz.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)lerNotaRecebimento(f);});
   $('rb_nf').onchange=e=>{const f=e.target.files[0];if(f)lerNotaRecebimento(f);e.target.value='';};
+  const ez=$('rb_ez');['dragover','dragenter'].forEach(e=>ez.addEventListener(e,ev=>{ev.preventDefault();ez.classList.add('on');}));['dragleave','drop'].forEach(e=>ez.addEventListener(e,()=>ez.classList.remove('on')));
+  ez.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0];if(f)lerEspelhoPedido(f);});
+  $('rb_ep').onchange=e=>{const f=e.target.files[0];if(f)lerEspelhoPedido(f);e.target.value='';};
   $('rb_ok').onclick=()=>rodar($('rb_ok'),async()=>{const it=window._rb.itens;
     if(!val('rb_f'))throw new Error('Informe o fornecedor.');if(!it.length)throw new Error('Inclua ao menos um produto.');
-    for(const i of it){if(!(i.qtd>0))throw new Error('Quantidade comprada inválida.');if(i.recebido<0||i.recebido>i.qtd)throw new Error('Chegou agora não pode passar do comprado.');
+    for(const i of it){const tot=i.qtd+(i.bonus||0);if(i.qtd<0||(i.bonus||0)<0||!(tot>0))throw new Error('Quantidade paga/bonificada inválida.');if(i.recebido<0||i.recebido>tot)throw new Error('Chegou agora não pode passar do pago + bonificado.');
       if(!i.produto_id&&!(i.novo.nome||'').trim())throw new Error('Produto novo sem nome.');}
     if(!window._rb.fornecedores)throw new Error('Cadastro de fornecedores indisponível: rode o script de atualização no Supabase.');
     const fo=fornecedorDoRecebimento();if(!fo){fichaFornecedorRb();throw new Error('Cadastre o fornecedor (ficha acima) antes de confirmar a entrada.');}
-    const id=await rpc('fl_compra_criar',{p:{fornecedor:fo.nome,fornecedor_id:fo.id,fornecedor_dados:{cnpj:fo.cnpj||''},documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
-      itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd,recebido:i.recebido,custo_unit:i.custo_unit,codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
+    let esp=null;const ef=window._rb.espelhoArquivo;if(ef){esp=`espelhos/${crypto.randomUUID()}-${ef.name.replace(/[^\w.-]/g,'_')}`;const {error}=await sb.storage.from('fl-docs').upload(esp,ef);if(error)throw new Error('Não foi possível guardar o espelho: '+error.message);}
+    const id=await rpc('fl_compra_criar',{p:{fornecedor:fo.nome,fornecedor_id:fo.id,fornecedor_dados:{cnpj:fo.cnpj||''},espelho_path:esp,pedido:window._rb.pedido?.numero_pedido||null,documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
+      itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd+(i.bonus||0),bonificado:i.bonus||0,recebido:i.recebido,custo_nota:i.custo_unit,custo_unit:custoMedioRb(i),codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
     const novos=it.filter(i=>!i.produto_id).length;
     try{REF.produtos=await tudo(()=>sb.from('fl_produtos').select('*').order('nome'));REF.codigos=await tudo(()=>sb.from('fl_codigos').select('*'));}catch{}
     fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+'.',5000);abaRoca='recebimentos';ir('roca');});
@@ -187,9 +196,9 @@ function fichaFornecedorRb(){const R=window._rb;const nome=val('rb_f');const e=R
   $('rf_nome').focus();}
 function rbVincularExistente(k,txt){const p=acharProduto(txt);if(!p)return toast('Escolha um produto da lista.');const i=window._rb.itens[k];
   const f=prompt('Quantas unidades de "'+p.nome+'" vêm em 1 '+(i.novo.unidade||'UN')+' da nota? (caixa com 12 = 12)','1');const fator=num(f);if(!(fator>0))return;
-  const ex=window._rb.itens.find(x=>x.produto_id===p.id);const q=i.qtd*fator,r=i.recebido*fator;
-  if(ex){ex.qtd+=q;ex.recebido+=r;window._rb.itens.splice(k,1);}
-  else Object.assign(i,{produto_id:p.id,novo:undefined,qtd:q,recebido:r,fator,custo_unit:i.custo_unit!=null?Math.round(i.custo_unit/fator*10000)/10000:p.custo_aquisicao});
+  const ex=window._rb.itens.find(x=>x.produto_id===p.id);const q=i.qtd*fator,r=i.recebido*fator,b=(i.bonus||0)*fator;
+  if(ex){mesclarItemRb(ex,q,b,i.custo_unit!=null?i.custo_unit/fator:null);ex.recebido+=r;window._rb.itens.splice(k,1);}
+  else Object.assign(i,{produto_id:p.id,novo:undefined,qtd:q,bonus:b,recebido:r,fator,custo_unit:i.custo_unit!=null?Math.round(i.custo_unit/fator*10000)/10000:p.custo_aquisicao});
   window._rb_desenhar();}
 // --- fornecedores
 async function rocaFornecedores(ab){
@@ -220,30 +229,64 @@ async function lerNotaIA(f){
   const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo}});
   if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
   if(data.erro)throw new Error(data.erro);
-  const n=data.nota;const soma2=soma(n.itens,i=>+i.valor_total||0)||1;
+  const n=data.nota;const ehBon=i=>!!i.bonificacao||['5910','6910','5911','6911'].includes(String(i.cfop||''));const soma2=soma(n.itens.filter(i=>!ehBon(i)),i=>+i.valor_total||0)||1;
   // frete/outras/ST do cabeçalho são rateados; desconto e IPI do cabeçalho só se não vierem por item
   const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0)-(soma(n.itens,i=>+i.desconto||0)?0:(+n.desconto||0))+(soma(n.itens,i=>+i.ipi||0)?0:(+n.ipi||0));
   if(/^\d+$/.test(n.numero||''))n.numero=String(+n.numero);
   return {forn:{nome:n.fornecedor||'',cnpj:n.cnpj_fornecedor||'',fantasia:n.fornecedor_fantasia||'',ie:n.fornecedor_ie||'',endereco:n.fornecedor_endereco||'',cidade:n.fornecedor_cidade||'',uf:n.fornecedor_uf||'',cep:n.fornecedor_cep||'',telefone:n.fornecedor_telefone||''},
     numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',
     itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
-      return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
+      return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:ehBon(i),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
 }
 function lerNotaXML(t){const n=lerXMLNFe(t);const d=new DOMParser().parseFromString(t,'application/xml');const em=tg(d,'emit'),ed=tg(em,'enderEmit');
   return {forn:{nome:n.emit.nome||'',cnpj:n.emit.doc||'',fantasia:tx(em,'xFant')||'',ie:tx(em,'IE')||'',endereco:ed?[tx(ed,'xLgr'),tx(ed,'nro'),tx(ed,'xBairro')].filter(Boolean).join(', '):'',cidade:tx(ed,'xMun')||'',uf:tx(ed,'UF')||'',cep:tx(ed,'CEP')||'',telefone:tx(ed,'fone')||''},
     numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:n.valor_total,obs:n.situacao!=='autorizada'&&n.situacao!=='desconhecida'?'Atenção: nota '+n.situacao+'.':'',origem:'XML',
-    itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.descricao||'',marca:'',categoria:'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
+    itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.descricao||'',marca:'',categoria:'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:i.bonificacao,qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
 function acharProdutoDaNota(i,cnpj){
   const v=vincularItemAuto(i,cnpj);if(v.produto_id&&produto(v.produto_id))return v;
   const p=(i.ean&&REF.produtos.find(p=>p.ean===i.ean))||(i.codigo&&REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===i.codigo.toUpperCase()&&norm(p.nome)===norm(i.nome)))||REF.produtos.find(p=>norm(p.nome)===norm(i.descricao)||norm(p.nome)===norm(i.nome));
   return p?{produto_id:p.id,fator:1}:null;}
 function rbCusto(c,fator){return podeCusto()&&c!=null?Math.round(c/fator*10000)/10000:null;}
-function incluirItemNota(i,pid,fator){fator=+fator||1;const q=i.qtd*fator;const base={codigo_forn:i.codigo,descricao_forn:i.descricao,fator};
-  if(pid){const ex=window._rb.itens.find(x=>x.produto_id===pid);if(ex){ex.qtd+=q;ex.recebido+=q;return;}
-    window._rb.itens.push({...base,produto_id:pid,qtd:q,recebido:q,custo_unit:rbCusto(i.custo,fator)??produto(pid)?.custo_aquisicao});return;}
+function custoMedioRb(i){const tot=i.qtd+(i.bonus||0);if(i.custo_unit==null||!(tot>0))return i.qtd>0?null:(tot>0?0:null);return Math.round(i.custo_unit*i.qtd/tot*10000)/10000;}
+function mesclarItemRb(ex,q,b,c){if(q>0&&c!=null)ex.custo_unit=ex.qtd>0&&ex.custo_unit!=null?Math.round((ex.custo_unit*ex.qtd+c*q)/(ex.qtd+q)*10000)/10000:c;ex.qtd+=q;ex.bonus=(ex.bonus||0)+b;}
+function rbQtd(k,campo,v){const i=window._rb.itens[k];const antes=i.qtd+(i.bonus||0);i[campo]=Math.max(0,num(v)||0);if(campo==='bonus')i.bonusFonte='';
+  if(i.recebido===antes)i.recebido=i.qtd+(i.bonus||0);window._rb_desenhar();}
+// linha da nota: paga ou bonificação (CFOP 5910/6910…). Bonificação soma na coluna "Bonificado" e não tem custo.
+function incluirItemNota(i,pid,fator){fator=+fator||1;const bon=!!i.bonificacao;const q=bon?0:i.qtd*fator,b=bon?i.qtd*fator:0;const c=rbCusto(i.custo,fator);
+  const base={codigo_forn:i.codigo,descricao_forn:i.descricao,fator};const fonte=bon?'nota (bonificação)':'';
+  if(pid){const ex=window._rb.itens.find(x=>x.produto_id===pid);if(ex){mesclarItemRb(ex,q,b,c);ex.recebido+=q+b;if(fonte)ex.bonusFonte=fonte;return;}
+    window._rb.itens.push({...base,produto_id:pid,qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?(produto(pid)?.custo_aquisicao??null):(c??produto(pid)?.custo_aquisicao)});return;}
   const unid=['UN','CX','PCT','KG','L','PAR','KIT'].includes(i.unidade)?i.unidade:'UN';
-  const ex=window._rb.itens.find(x=>!x.produto_id&&((i.ean&&x.novo.ean===i.ean)||(x.codigo_forn&&x.codigo_forn===i.codigo)));if(ex){ex.qtd+=q;ex.recebido+=q;return;}
-  window._rb.itens.push({...base,produto_id:null,novo:{sku:(i.codigo||i.ean||'').toUpperCase().trim(),nome:i.nome,ean:i.ean||null,unidade:unid,ncm:i.ncm||null,marca:i.marca||null,categoria:i.categoria||null},qtd:q,recebido:q,custo_unit:rbCusto(i.custo,1)});}
+  const ex=window._rb.itens.find(x=>!x.produto_id&&((i.ean&&x.novo.ean===i.ean)||(x.codigo_forn&&x.codigo_forn===i.codigo)));if(ex){mesclarItemRb(ex,q,b,c);ex.recebido+=q+b;if(fonte)ex.bonusFonte=fonte;return;}
+  window._rb.itens.push({...base,produto_id:null,novo:{sku:(i.codigo||i.ean||'').toUpperCase().trim(),nome:i.nome,ean:i.ean||null,unidade:unid,ncm:i.ncm||null,marca:i.marca||null,categoria:i.categoria||null},qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?null:c});}
+// espelho do pedido: separa pago × bonificado por item e ajusta o custo médio
+async function lerEspelhoPedido(f){
+  const st=$('rb_epst');st.innerHTML='<span class="mut">Lendo o espelho do pedido com IA (pode levar até 1 minuto)…</span>';
+  try{let blob=f,tipo=f.type;
+    if(tipo==='application/pdf'||/\.pdf$/i.test(f.name))tipo='application/pdf';else if(/^image\//.test(tipo)){blob=await reduzirImagem(f);tipo=blob.type||'image/jpeg';}else throw new Error('Envie o PDF ou uma foto do espelho do pedido.');
+    const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo,modo:'pedido'}});
+    if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
+    if(data.erro)throw new Error(data.erro);if(!data.pedido)throw new Error('A função de leitura precisa ser atualizada no Supabase.');
+    const P=data.pedido;const R=window._rb;R.pedido=P;R.espelhoArquivo=f;
+    if(!val('rb_f')&&P.fornecedor){$('rb_f').value=P.fornecedor;if(!R.forn)R.forn={nome:P.fornecedor,cnpj:P.cnpj_fornecedor||''};statusFornecedor();}
+    const cnpj=R.forn?.cnpj||P.cnpj_fornecedor||'';let ok=0,faltam=[],difs=[];
+    for(const e of P.itens){
+      const nomeN=norm(e.descricao);
+      let it=R.itens.find(x=>(e.codigo&&x.codigo_forn&&x.codigo_forn.toUpperCase()===e.codigo.toUpperCase())||(e.ean&&(x.novo?.ean===e.ean||produto(x.produto_id)?.ean===e.ean))||(x.descricao_forn&&norm(x.descricao_forn)===nomeN));
+      if(!it){const v=acharProdutoDaNota({codigo:e.codigo,ean:e.ean,descricao:e.descricao,nome:e.descricao},cnpj);if(v)it=R.itens.find(x=>x.produto_id===v.produto_id);}
+      if(!it){if(e.qtd_bonificada>0||e.qtd_paga>0)faltam.push(e.descricao+(e.qtd_bonificada?` (${nfq(e.qtd_bonificada)} bonif.)`:''));continue;}
+      const fat=it.fator||1;const b=e.qtd_bonificada*fat;const antes=it.qtd+(it.bonus||0);
+      if(e.qtd_paga>0&&Math.abs(e.qtd_paga*fat-it.qtd)>0.001)difs.push(`${e.descricao}: pedido ${nfq(e.qtd_paga*fat)} pagos, nota ${nfq(it.qtd)}`);
+      if(it.bonusFonte!=='nota (bonificação)'||b>(it.bonus||0)){it.bonus=b;it.bonusFonte=b?'espelho do pedido':'';}
+      if(it.recebido===antes)it.recebido=it.qtd+(it.bonus||0);ok++;}
+    const totB=soma(P.itens,e=>e.qtd_bonificada);
+    st.innerHTML=`<span class="tag v">Espelho lido</span> ${P.numero_pedido?'pedido '+esc(P.numero_pedido)+' · ':''}${P.itens.length} itens · ${nfq(totB)} unidades bonificadas · ${ok} conferidos com a nota`+
+      (difs.length?`<div class="aviso" style="margin-top:6px">Quantidade paga diferente da nota: ${difs.map(esc).join('; ')}</div>`:'')+
+      (faltam.length?`<div class="aviso" style="margin-top:6px">Itens do pedido que não estão na lista (leia a nota primeiro ou inclua o produto): ${faltam.map(esc).join('; ')}</div>`:'')+
+      (P.observacoes?`<div class="aviso" style="margin-top:6px">${esc(P.observacoes)}</div>`:'');
+    window._rb_desenhar();
+  }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
+}
 async function lerNotaRecebimento(f){
   const st=$('rb_nfst');st.innerHTML='<span class="mut">Lendo a nota'+(/xml/i.test(f.type+f.name)?'':' com IA (pode levar até 1 minuto)')+'…</span>';
   try{

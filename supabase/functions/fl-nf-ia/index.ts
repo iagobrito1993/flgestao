@@ -57,6 +57,7 @@ const FERRAMENTA = {
             valor_total: { type: "number" },
             desconto: { type: "number" },
             ipi: { type: "number" },
+            bonificacao: { type: "boolean", description: "true se o item é bonificação/brinde (CFOP 5910/6910, 'bonificação' na descrição ou natureza)" },
           },
           required: ["descricao", "qtd", "valor_unit", "valor_total"],
         },
@@ -67,11 +68,50 @@ const FERRAMENTA = {
   },
 };
 
+const PEDIDO = {
+  name: "registrar_pedido",
+  description: "Registra os itens do espelho do pedido de compra, separando a quantidade paga da quantidade bonificada.",
+  input_schema: {
+    type: "object",
+    properties: {
+      fornecedor: { type: "string" },
+      cnpj_fornecedor: { type: "string", description: "só dígitos" },
+      numero_pedido: { type: "string" },
+      data: { type: "string", description: "AAAA-MM-DD" },
+      valor_total: { type: "number" },
+      itens: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            codigo: { type: "string", description: "Código do produto no fornecedor" },
+            ean: { type: "string" },
+            descricao: { type: "string" },
+            unidade: { type: "string" },
+            qtd_paga: { type: "number", description: "Quantidade cobrada (com preço)" },
+            qtd_bonificada: { type: "number", description: "Quantidade bonificada/brinde/grátis deste item (0 se não houver)" },
+            valor_unit: { type: "number", description: "Preço unitário cobrado" },
+            valor_total: { type: "number", description: "Valor total cobrado do item (sem a bonificação)" },
+          },
+          required: ["descricao", "qtd_paga", "qtd_bonificada"],
+        },
+      },
+      observacoes: { type: "string" },
+    },
+    required: ["itens"],
+  },
+};
+const INSTRUCOES_PEDIDO = `Você lê espelhos de pedido de compra brasileiros (pedido do fornecedor/representante) para calcular o custo médio com bonificação.
+Para cada produto informe a quantidade paga e a quantidade bonificada. A bonificação pode aparecer como coluna própria ("bonif.", "brinde", "grátis", "bônus"),
+como linha separada do mesmo produto com valor zero ou marcada como bonificação, ou como regra ("compre 10 leve 12"). Junte numa linha só por produto quando for o mesmo código.
+Números no formato brasileiro (1.234,56) viram 1234.56. Não invente; dúvidas vão em "observacoes". Responda apenas chamando a ferramenta registrar_pedido.`;
+
 const INSTRUCOES = `Você lê notas fiscais brasileiras (DANFE de NF-e, NFC-e, cupom ou pedido) para dar entrada de mercadoria no estoque.
 Leia TODOS os itens da tabela "Dados dos produtos/serviços", inclusive os que continuam em outras páginas, na ordem.
 Números no formato brasileiro (1.234,56) devem virar número (1234.56). Quantidades podem ter casas decimais.
 Não invente: se um campo não estiver legível, deixe vazio e explique em "observacoes".
 Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
+Marque bonificacao=true nos itens de bonificação (CFOP 5910/6910/5911/6911 ou indicado na nota).
 Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria (os produtos novos serão cadastrados com esses dados).
 Responda apenas chamando a ferramenta registrar_nota.`;
 
@@ -86,7 +126,8 @@ Deno.serve(async (req) => {
     const { data: ok } = await u.rpc("fl_pode_roca");
     if (!ok) return json({ erro: "Usuário sem acesso ao recebimento da Roca." }, 403);
 
-    const { arquivo, tipo } = await req.json();
+    const { arquivo, tipo, modo } = await req.json();
+    const ehPedido = modo === "pedido";
     if (!arquivo || !tipo) return json({ erro: "Arquivo não enviado." }, 400);
     if (arquivo.length > 28_000_000) return json({ erro: "Arquivo grande demais (máx. ~20 MB)." }, 400);
     const bloco = tipo === "application/pdf"
@@ -97,17 +138,22 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
-        model: MODELO, max_tokens: 16000, system: INSTRUCOES,
-        tools: [FERRAMENTA], tool_choice: { type: "auto" },
-        messages: [{ role: "user", content: [bloco, { type: "text", text: "Leia esta nota fiscal e registre os dados." }] }],
+        model: MODELO, max_tokens: 16000, system: ehPedido ? INSTRUCOES_PEDIDO : INSTRUCOES,
+        tools: [ehPedido ? PEDIDO : FERRAMENTA], tool_choice: { type: "auto" },
+        messages: [{ role: "user", content: [bloco, { type: "text", text: ehPedido ? "Leia este espelho de pedido e registre os itens." : "Leia esta nota fiscal e registre os dados." }] }],
       }),
     });
     const d = await r.json();
     if (!r.ok) return json({ erro: "IA indisponível: " + (d?.error?.message ?? r.status) }, 502);
     const uso = (d.content ?? []).find((c: any) => c.type === "tool_use");
-    if (!uso) return json({ erro: "A IA não conseguiu ler a nota. Tente uma foto mais nítida ou o PDF." }, 422);
+    if (!uso) return json({ erro: "A IA não conseguiu ler o documento. Tente uma foto mais nítida ou o PDF." }, 422);
     const n = uso.input;
     const dig = (s?: string) => (s ?? "").replace(/\D/g, "");
+    if (ehPedido) {
+      n.cnpj_fornecedor = dig(n.cnpj_fornecedor);
+      n.itens = (n.itens ?? []).map((i: any) => ({ ...i, ean: /^\d{8,14}$/.test(dig(i.ean)) ? dig(i.ean) : "", qtd_paga: +i.qtd_paga || 0, qtd_bonificada: +i.qtd_bonificada || 0 }));
+      return json({ pedido: n });
+    }
     n.cnpj_fornecedor = dig(n.cnpj_fornecedor); n.fornecedor_cep = dig(n.fornecedor_cep); n.cnpj_destinatario = dig(n.cnpj_destinatario);
     n.chave = dig(n.chave); if (n.chave.length !== 44) n.chave = "";
     n.itens = (n.itens ?? []).map((i: any) => ({ ...i, ean: /^\d{8,14}$/.test(dig(i.ean)) ? dig(i.ean) : "" }));

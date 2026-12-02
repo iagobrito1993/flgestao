@@ -30,9 +30,14 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - Recebimento pela nota: se o fornecedor não tem cadastro, abre a ficha preenchida com os dados da nota (CNPJ, IE, endereço, cidade/UF, telefone) para conferir e salvar; a entrada só é aceita com fornecedor cadastrado (validado no banco). Produtos sem cadastro são criados com SKU (código do fornecedor), nome limpo sugerido pela IA, marca, categoria, EAN, NCM e custo — tudo dentro da mesma operação de `fl_compra_criar`. O vínculo código do fornecedor → produto é gravado para as próximas notas.
 - Roca Imports → aba Fornecedores: lista e edição.
 
+## Bonificação e espelho do pedido (Parte 4 — `supabase/schema_bonificacao.sql`, rodar depois de `schema_fornecedores.sql`)
+- No recebimento: colunas Pago, Bonificado, Custo nota e Custo médio. Bonificação vem da própria NF (CFOP 5910/6910/5911/6911) ou do espelho do pedido (PDF/foto lido pela IA, função `fl-nf-ia` com `modo: "pedido"`), ou digitada.
+- Custo médio do item na compra = total pago ÷ (pago + bonificado); é esse custo que entra no estoque. O espelho fica guardado no Storage (`espelhos/`) e aparece na compra.
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
 - `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.
+- `tests/db_bonificacao.sql` — compra com bonificação e custo médio.
 - `tests/db_cenarios.sql` + `tests/concorrencia_pdv.sh` — cenários do roteiro direto no banco (base de teste local).
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
