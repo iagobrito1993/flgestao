@@ -220,7 +220,10 @@ async function lerNotaIA(f){
   const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo}});
   if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
   if(data.erro)throw new Error(data.erro);
-  const n=data.nota;const soma2=soma(n.itens,i=>+i.valor_total||0)||1;const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0);
+  const n=data.nota;const soma2=soma(n.itens,i=>+i.valor_total||0)||1;
+  // frete/outras/ST do cabeçalho são rateados; desconto e IPI do cabeçalho só se não vierem por item
+  const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0)-(soma(n.itens,i=>+i.desconto||0)?0:(+n.desconto||0))+(soma(n.itens,i=>+i.ipi||0)?0:(+n.ipi||0));
+  if(/^\d+$/.test(n.numero||''))n.numero=String(+n.numero);
   return {forn:{nome:n.fornecedor||'',cnpj:n.cnpj_fornecedor||'',fantasia:n.fornecedor_fantasia||'',ie:n.fornecedor_ie||'',endereco:n.fornecedor_endereco||'',cidade:n.fornecedor_cidade||'',uf:n.fornecedor_uf||'',cep:n.fornecedor_cep||'',telefone:n.fornecedor_telefone||''},
     numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',
     itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
