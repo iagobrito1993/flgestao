@@ -27,7 +27,7 @@ TELAS.inicio=async function(){
   if(podeFin())cards.push(`<div class="secao op"><h2>Financeiro <small>vendas, extratos, repasses e margens</small></h2>
     <div class="botoes"><button class="pri" onclick="ir('conc','vendas')">Importar arquivo de vendas</button><button class="pri" onclick="ir('conc','extrato')">Importar extrato bancário</button>
     <button onclick="ir('conc','conferencia')">Conferência dos repasses</button><button onclick="ir('conc','ganho')">Ganho e margem</button></div></div>`);
-  if(master())cards.push(`<div class="secao op"><h2>Administração</h2><div class="botoes"><button onclick="ir('usuarios')">Usuários e permissões</button><button onclick="ir('visao')">Visão geral</button><button onclick="ir('integracoes')">Configurações</button></div></div>`);
+  if(master())cards.push(`<div class="secao op"><h2>Administração</h2><div class="botoes"><button class="pri" onclick="ir('painel')">Painel geral (Roca + Adega)</button><button onclick="ir('usuarios')">Usuários e permissões</button><button onclick="ir('visao')">Visão geral</button><button onclick="ir('integracoes')">Configurações</button></div></div>`);
   $('conteudo').innerHTML=`<div class="mut" style="margin-bottom:12px">Olá, ${esc(pf().nome||pf().email)}. Estas são as operações liberadas para o seu perfil.</div><div class="grade2">${cards.join('')||'<div class="aviso">Nenhuma operação liberada. Fale com o administrador.</div>'}</div>`;
   if(podePDV()||podeFin('adega')){try{const l=await rpc('fl_estoque_adega');const at=l.filter(x=>x.ativo);
     $('ini_adega').innerHTML=`${nfq(soma(at,x=>Math.max(0,+x.fisico)))} garrafas em estoque · ${at.filter(x=>+x.fisico<=0).length} rótulos zerados · ${at.filter(x=>x.preco_venda==null).length} sem preço`;}catch(e){}}

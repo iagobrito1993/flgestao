@@ -42,6 +42,9 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `fl_produtos.foto_url`; fotos enviadas pela tela vão para o bucket público `fl-fotos` (reduzidas para 900px). As fotos do catálogo de vinhos ficam em `img/vinhos/FLA-xxx.jpg` (recortadas do catálogo).
 - Aparecem no Estoque de vinhos, na lista de Vinhos, no cadastro do vinho e na busca/carrinho do PDV.
 
+## Painel geral (Parte 8 — `supabase/schema_painel.sql`)
+- Menu Painel geral (Roca + Adega): `fl_painel(de, até)` devolve tudo agregado — estoque por local e maiores estoques da Roca, entradas, remessas, vendas de marketplace; garrafas, valor a custo/venda, vendas do PDV (hoje, período, por dia, forma de pagamento, mais vendidos, lucro bruto), estoque por tipo e alertas da Adega. Administrador e financeiro (cada operação só para quem tem acesso).
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
 - `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.
@@ -50,6 +53,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `tests/ui/receb_nf.test.js` — recebimento pela nota (XML, PDF/foto com leitura simulada, nota de bonificação, espelho do pedido, ficha do fornecedor, produtos novos, fator de caixa, permissões, erros). Roda dentro de `tests/ui/run.sh`.
 - `tests/ui/camera.test.js` — leitura do código de barras pela câmera no navegador (cadastro de produto da Roca, cadastro mestre e PDV), com câmera simulada.
 - `tests/ui/adega.test.js` — estoque separado da FL Adega (isolamento, entrada de vinhos, inventário, PDV, permissões).
+- `tests/ui/painel.test.js` — painel geral.
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
 ## Fases
