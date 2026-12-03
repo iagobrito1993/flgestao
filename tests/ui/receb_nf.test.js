@@ -65,6 +65,25 @@ await cen('1. XML de venda: fornecedor novo abre a ficha preenchida; sem salvar 
   await p.context().close();
 });
 
+await cen('1b. Fornecedor cadastrado em outra aba/por outra pessoa com a tela aberta: salvar a ficha reaproveita o cadastro e a entrada é gravada',async()=>{
+  const xml2='/tmp/uitest/nfe-teste-b.xml';fs.writeFileSync(xml2,fs.readFileSync(xml,'utf8').replace(/11222333000181/g,'33444555000166').replace(/DISTRIBUIDORA EXEMPLO DE TESTE LTDA/g,'PREMIUN VET DISTRIBUIDORA LTDA').replace(/<nNF>4587</g,'<nNF>9901<'));
+  const p=await abrir(b,'iagobrito@hotmail.com');await abrirReceb(p);await lerArquivos(p,xml2);await p.waitForSelector('#rf_nome');
+  await db.query(`insert into fl_fornecedores(cnpj,nome,uf) values('33444555000166','PREMIUN VET DISTRIBUIDORA LTDA','MT')`);
+  await p.click('#rf_ok');await p.waitForSelector('#rb_fst >> text=Fornecedor cadastrado',{timeout:5000});
+  assert(await p.innerText('#rf_er').catch(()=>'')==='','sem erro na ficha');
+  assert(+(await one(`select count(*) n from fl_fornecedores where cnpj='33444555000166'`)).n===1,'não duplicou o fornecedor');
+  await confirmar(p);const c=await one(`select c.*,f.cnpj from fl_compras c join fl_fornecedores f on f.id=c.fornecedor_id order by c.id desc limit 1`);
+  assert(c.cnpj==='33444555000166'&&/9901/.test(c.documento),'compra: '+JSON.stringify(c));await p.context().close();
+});
+
+await cen('1c. Fornecedor cadastrado por fora depois de fechar a ficha: confirmar a entrada reconhece sem pedir cadastro de novo',async()=>{
+  const xml3='/tmp/uitest/nfe-teste-c.xml';fs.writeFileSync(xml3,fs.readFileSync(xml,'utf8').replace(/11222333000181/g,'44555666000177').replace(/DISTRIBUIDORA EXEMPLO DE TESTE LTDA/g,'OUTRA DISTRIBUIDORA LTDA').replace(/<nNF>4587</g,'<nNF>9902<'));
+  const p=await abrir(b,'iagobrito@hotmail.com');await abrirReceb(p);await lerArquivos(p,xml3);await p.waitForSelector('#rf_nome');
+  await p.click('text=Fechar ficha');await db.query(`insert into fl_fornecedores(cnpj,nome) values('44555666000177','OUTRA DISTRIBUIDORA LTDA')`);
+  await confirmar(p);const c=await one(`select c.*,f.cnpj from fl_compras c join fl_fornecedores f on f.id=c.fornecedor_id order by c.id desc limit 1`);
+  assert(c.cnpj==='44555666000177','compra: '+JSON.stringify(c));await p.context().close();
+});
+
 await cen('2. Mesma nota de novo: avisa duplicidade e reconhece os 3 produtos já cadastrados',async()=>{
   const p=await abrir(b,'iagobrito@hotmail.com');await abrirReceb(p);await lerArquivos(p,xml);
   const st=await p.innerText('#rb_nfst');assert(st.includes('3 já cadastrados, 0 novos'),'reconhecimento: '+st);assert(/Já existe entrada com NF 4587\/1/.test(st),'aviso de duplicidade');

@@ -186,7 +186,7 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
     for(const i of it){const tot=i.qtd+(i.bonus||0);if(i.qtd<0||(i.bonus||0)<0||!(tot>0))throw new Error('Quantidade paga/bonificada inválida.');if(i.recebido<0||i.recebido>tot)throw new Error('Chegou agora não pode passar do pago + bonificado.');
       if(!i.produto_id&&!(i.novo.nome||'').trim())throw new Error('Produto novo sem nome.');}
     if(!window._rb.fornecedores)throw new Error('Cadastro de fornecedores indisponível: rode o script de atualização no Supabase.');
-    const fo=fornecedorDoRecebimento();if(!fo){fichaFornecedorRb();throw new Error('Cadastre o fornecedor (ficha acima) antes de confirmar a entrada.');}
+    let fo=fornecedorDoRecebimento();if(!fo){await recarregarFornecedoresRb();fo=fornecedorDoRecebimento();}if(!fo){fichaFornecedorRb();throw new Error('Cadastre o fornecedor (ficha acima) antes de confirmar a entrada.');}
     let esp=null;const ef=window._rb.espelhoArquivo;if(ef){esp=`espelhos/${crypto.randomUUID()}-${ef.name.replace(/[^\w.-]/g,'_')}`;const {error}=await sb.storage.from('fl-docs').upload(esp,ef);if(error)throw new Error('Não foi possível guardar o espelho: '+error.message);}
     const id=await rpc('fl_compra_criar',{p:{fornecedor:fo.nome,fornecedor_id:fo.id,fornecedor_dados:{cnpj:fo.cnpj||''},espelho_path:esp,pedido:window._rb.pedido?.numero_pedido||null,documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
       itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd+(i.bonus||0),bonificado:i.bonus||0,recebido:i.recebido,custo_nota:i.custo_unit,custo_unit:custoMedioRb(i),codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
@@ -210,12 +210,21 @@ function fichaFornecedorRb(){const R=window._rb;const nome=val('rb_f');const e=R
    <div class="c3">${CAMPOS_FORN.map(([k,t])=>`<div class="campo"><label>${t}</label><input id="rf_${k}" value="${esc(e[k]||'')}"></div>`).join('')}</div>
    <div class="rodape" style="justify-content:flex-start"><button class="pri" id="rf_ok">Salvar fornecedor</button><button onclick="$('rb_fc').innerHTML=''">Fechar ficha</button><span id="rf_er" style="color:var(--red)"></span></div></div>`;
   $('rf_ok').onclick=async()=>{$('rf_er').textContent='';$('rf_ok').disabled=true;
-    try{const d=dadosFornecedor('rf_');if(d.cnpj&&R.fornecedores.some(f=>f.cnpj===d.cnpj))throw new Error('Já existe fornecedor com este CNPJ.');
-      const r=await q(sb.from('fl_fornecedores').insert(d).select('id,cnpj,nome,cidade,uf').single());R.fornecedores.push(r);
-      $('rb_f').value=r.nome;if(R.forn&&(!d.cnpj||R.forn.cnpj===d.cnpj))R.forn={...R.forn,...d};
-      $('rb_f_dl').insertAdjacentHTML('beforeend',`<option value="${esc(r.nome)}">`);$('rb_fc').innerHTML='';statusFornecedor();toast('Fornecedor cadastrado.');}
+    try{const d=dadosFornecedor('rf_');
+      // a lista da tela pode estar desatualizada (fornecedor cadastrado em outra aba/por outra pessoa): consulta o banco antes
+      await recarregarFornecedoresRb();let r=fornecedorExistenteRb(d),ja=!!r;
+      if(!r){try{r=await q(sb.from('fl_fornecedores').insert(d).select('id,cnpj,nome,cidade,uf').single());}
+        catch(er){if(er&&(er.code==='23505'||/duplicate key/i.test(er.message||''))){await recarregarFornecedoresRb();r=fornecedorExistenteRb(d);ja=!!r;}if(!r)throw er;}
+        if(!ja){R.fornecedores.push(r);$('rb_f_dl').insertAdjacentHTML('beforeend',`<option value="${esc(r.nome)}">${esc(r.cnpj||'')}</option>`);}}
+      $('rb_f').value=r.nome;if(R.forn&&(!d.cnpj||R.forn.cnpj===d.cnpj))R.forn={...R.forn,...d,nome:r.nome};
+      $('rb_fc').innerHTML='';statusFornecedor();toast(ja?'Este fornecedor já estava cadastrado — selecionado na entrada.':'Fornecedor cadastrado.',5000);}
     catch(er){$('rf_er').textContent=msgErro(er);$('rf_ok').disabled=false;}};
   $('rf_nome').focus();}
+async function recarregarFornecedoresRb(){const R=window._rb;if(!R)return;
+  try{const l=await q(sb.from('fl_fornecedores').select('id,cnpj,nome,cidade,uf').order('nome'));R.fornecedores=l;
+    if($('rb_f_dl'))$('rb_f_dl').innerHTML=l.map(f=>`<option value="${esc(f.nome)}">${esc(f.cnpj||'')}</option>`).join('');}catch{}}
+function fornecedorExistenteRb(d){const L=window._rb.fornecedores||[];
+  return (d.cnpj&&L.find(f=>f.cnpj===d.cnpj))||(!d.cnpj&&L.find(f=>norm(f.nome)===norm(d.nome)))||null;}
 function rbVincularExistente(k,txt){const p=acharProduto(txt,window._rb.op);if(!p)return toast('Escolha um produto da lista.');const i=window._rb.itens[k];
   const f=prompt('Quantas unidades de "'+p.nome+'" vêm em 1 '+(i.novo.unidade||'UN')+' da nota? (caixa com 12 = 12)','1');const fator=num(f);if(!(fator>0))return;
   const ex=window._rb.itens.find(x=>x.produto_id===p.id);const q=i.qtd*fator,r=i.recebido*fator,b=(i.bonus||0)*fator;
