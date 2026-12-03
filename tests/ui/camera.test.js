@@ -8,8 +8,8 @@ const ZX=fs.readFileSync(path.join(__dirname,'node_modules/@zxing/library/umd/in
 let ok=0,falhas=[];
 async function cen(nome,fn){try{await fn();ok++;console.log('OK  '+nome);}catch(e){falhas.push(nome+': '+e.message.split('\n')[0]);console.log('ERRO '+nome+': '+e.message.split('\n')[0]);}}
 const assert=(c,m)=>{if(!c)throw new Error(m);};
-async function entrar(b,email,{semBarcodeDetector,negarCamera}={}){
-  const ctx=await b.newContext({viewport:{width:420,height:860},permissions:['camera']});const p=await ctx.newPage();
+async function entrar(b,email,{semBarcodeDetector,negarCamera,iphone}={}){
+  const ctx=await b.newContext({viewport:{width:420,height:860},permissions:['camera'],...(iphone?{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'}:{})});const p=await ctx.newPage();
   p.erros=[];p.on('pageerror',e=>p.erros.push(e.message));
   await p.route('**/cdn.jsdelivr.net/npm/@zxing/**',r=>r.fulfill({body:ZX,contentType:'application/javascript'}));
   if(semBarcodeDetector||negarCamera)await p.addInitScript(({s,n})=>{if(s)delete window.BarcodeDetector;
@@ -66,11 +66,21 @@ await cen('5. Cancelar fecha a câmera sem preencher nada',async()=>{
   await p.context().close();
 });
 
-await cen('6. Câmera bloqueada: mostra como liberar',async()=>{
-  const p=await entrar(b,'iagobrito@hotmail.com',{negarCamera:true});await p.goto(URL+'#roca');await p.reload();await p.waitForSelector('text=Novo produto');
+await cen('6. Câmera bloqueada (iPhone): explica como liberar e a foto do código resolve',async()=>{
+  const p=await entrar(b,'iagobrito@hotmail.com',{negarCamera:true,iphone:true});await p.goto(URL+'#roca');await p.reload();await p.waitForSelector('text=Novo produto');
   await p.click('.barra-acoes >> text=Novo produto');await p.waitForSelector('#pr_ean');await p.click('#modal .cam-btn');
-  await p.waitForSelector('#toast:not(.oculto)');const t=await p.innerText('#toast');assert(/Permita o uso da câmera/.test(t),'mensagem: '+t);
-  assert(!(await p.$('#scan')),'tela da câmera deveria fechar');await p.context().close();
+  await p.waitForSelector('#scan .scan-aviso');const t=await p.innerText('#scan');assert(/Ajustes do Site → Câmera → Permitir/.test(t)&&/Tirar foto do código/.test(t),'mensagem: '+t);
+  await p.screenshot({path:'/tmp/uitest/cam_bloqueada.png'});
+  await p.setInputFiles('#scan .scan-foto input','/tmp/uitest/foto_codigo.jpg');const v=await esperaCampo(p,'#pr_ean');assert(v===EAN,'EAN pela foto: '+v);
+  await p.waitForSelector('#scan',{state:'detached'});await p.context().close();
+});
+
+await cen('6b. Foto sem código: pede outra foto e continua aberto',async()=>{
+  const p=await entrar(b,'iagobrito@hotmail.com',{semBarcodeDetector:true});await p.goto(URL+'#roca');await p.reload();await p.waitForSelector('text=Novo produto');
+  await p.click('.barra-acoes >> text=Novo produto');await p.waitForSelector('#pr_ean');await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=()=>new Promise(()=>{});});await p.click('#modal .cam-btn');
+  await p.waitForSelector('#scan .scan-foto');await p.setInputFiles('#scan .scan-foto input','/tmp/uitest/sem_codigo.jpg');
+  for(let k=0;k<40&&!/Não encontrei/.test(await p.innerText('#scan'));k++)await p.waitForTimeout(250);assert(/Não encontrei o código na foto/.test(await p.innerText('#scan')),'mensagem foto sem código');
+  assert(await p.inputValue('#pr_ean')==='','campo vazio');await p.context().close();
 });
 
 await cen('7. PDV no navegador: botão Câmera adiciona o vinho pelo código',async()=>{
