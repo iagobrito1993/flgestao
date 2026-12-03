@@ -23,6 +23,18 @@ TELAS.adega=async function(extra){
   if(abaAdega==='fornecedores')await rocaFornecedores(ab);
   if(extra==='receber'&&ed)modalRecebimento('adega');
 };
+// --- fotos (bucket público fl-fotos)
+function fotoProd(p,g){const u=p&&p.foto_url;const c='foto-prod'+(g?' g':'');
+  return u?`<img class="${c}" src="${esc(u)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${c} sem'}))">`:`<span class="${c} sem" title="Sem foto"></span>`;}
+async function reduzirFoto(f,max){max=max||900;try{const b=await createImageBitmap(f);const k=Math.min(1,max/Math.max(b.width,b.height));const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);return await new Promise(ok=>c.toBlob(x=>ok(x||f),'image/jpeg',0.86));}catch(e){return f;}}
+async function enviarFotoProduto(arquivo,prod){
+  if(!/^image\//.test(arquivo.type||'image/'))throw new Error('Escolha uma imagem.');
+  const blob=await reduzirFoto(arquivo);const path=`produtos/${prod.id}-${Date.now()}.jpg`;
+  const {error}=await sb.storage.from('fl-fotos').upload(path,blob,{contentType:'image/jpeg',upsert:true});if(error)throw new Error(error.message);
+  const url=sb.storage.from('fl-fotos').getPublicUrl(path).data.publicUrl;
+  const r=await q(sb.from('fl_produtos').update({foto_url:url}).eq('id',prod.id).select().single());
+  const i=REF.produtos.findIndex(x=>x.id===r.id);if(i>=0)REF.produtos[i]=r;else REF.produtos.push(r);return r;}
 const descVinho=x=>[x.tipo_vinho,x.uva,x.safra,x.volume_ml?x.volume_ml+' ml':'',x.pais].filter(Boolean).join(' · ');
 function situacaoVinho(x){const s=[];const f=+x.fisico;
   if(f<=0)s.push(['zerado','r','Sem estoque']);else if(x.estoque_minimo!=null&&f<=+x.estoque_minimo)s.push(['baixo','a','Estoque baixo']);
@@ -45,7 +57,7 @@ async function adegaEstoque(ab){
     <div><label>Tipo</label><select id="fa_t"><option value="">Todos</option>${TIPOS_VINHO.map(x=>`<option ${fAdega.tipo===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div><label>Situação</label><select id="fa_s">${[['','Todas'],['comestoque','Com estoque'],['zerado','Sem estoque'],['baixo','Estoque baixo'],['sempreco','Sem preço']].map(([k,n])=>`<option value="${k}" ${fAdega.sit===k?'selected':''}>${n}</option>`).join('')}</select></div></div>
    <div class="info">Estoque da loja FL Adega (${esc(lojaAdega().nome)}), separado da Roca Imports. Entradas pela nota em “Receber vinhos”; as vendas do PDV baixam daqui.</div>
-   <div class="secao">${tabela([{t:'Vinho',v:x=>x.nome,h:x=>`<b>${esc(x.nome)}</div><div class="mut peq">${esc(descVinho(x))}</div>`},{t:'SKU',v:x=>x.sku||''},{t:'Código de barras',v:x=>x.ean||''},
+   <div class="secao">${tabela([{t:'Vinho',v:x=>x.nome,h:x=>`<div style="display:flex;gap:10px;align-items:center">${fotoProd(produto(x.produto_id))}<div><b>${esc(x.nome)}</b><div class="mut peq">${esc(descVinho(x))}</div></div></div>`},{t:'SKU',v:x=>x.sku||''},{t:'Código de barras',v:x=>x.ean||''},
      {t:'Estoque',v:x=>+x.fisico,n:1,fmt:nfq,h:x=>`<b>${nfq(+x.fisico)}</b>`},{t:'Preço',v:x=>x.preco_venda==null?null:+x.preco_venda,n:1,h:x=>x.preco_venda==null?'<span class="tag r">sem preço</span>':brl(+x.preco_venda)},
      ...(vc?[{t:'Custo médio',v:x=>x.custo==null?null:+x.custo,n:1},{t:'Margem',v:x=>x.custo!=null&&x.preco_venda?(1-x.custo/x.preco_venda)*100:null,n:1,fmt:v=>v==null?'—':nf(v,1)+'%'},
        {t:'Valor (custo)',v:x=>Math.max(0,+x.fisico)*(+x.custo||0),n:1,tot:1}]:[]),
@@ -57,7 +69,7 @@ async function adegaEstoque(ab){
 async function adegaVinhos(ab){
   const t=norm(fAdega.busca);const ps=prodsOp('adega').filter(p=>!t||norm([p.sku,p.nome,p.ean,p.uva,p.marca,p.pais].join(' ')).includes(t));
   $('conteudo').innerHTML=ab+`<div class="filtros"><div><label>Buscar vinho, SKU ou código de barras</label><input id="fa_b" value="${esc(fAdega.busca)}"></div></div>
-   <div class="secao">${tabela([{t:'Vinho',v:p=>p.nome,h:p=>`<b>${esc(p.nome)}</div><div class="mut peq">${esc(descVinho(p))}</div>`},{t:'Vinícola/Marca',v:p=>p.marca||''},{t:'SKU',v:p=>p.sku||''},{t:'Código de barras',v:p=>p.ean||''},
+   <div class="secao">${tabela([{t:'Vinho',v:p=>p.nome,h:p=>`<div style="display:flex;gap:10px;align-items:center">${fotoProd(p)}<div><b>${esc(p.nome)}</b><div class="mut peq">${esc(descVinho(p))}</div></div></div>`},{t:'Foto',v:p=>p.foto_url?'Sim':'Não',h:p=>p.foto_url?'<span class="tag v">com foto</span>':'<span class="tag">sem foto</span>'},{t:'Vinícola/Marca',v:p=>p.marca||''},{t:'SKU',v:p=>p.sku||''},{t:'Código de barras',v:p=>p.ean||''},
      {t:'Preço',v:p=>p.preco_venda==null?null:+p.preco_venda,n:1,h:p=>p.preco_venda==null?'<span class="tag r">sem preço</span>':brl(+p.preco_venda)},
      ...(podeCusto()?[{t:'Custo de aquisição',v:p=>p.custo_aquisicao==null?null:+p.custo_aquisicao,n:1}]:[]),{t:'Ativo',v:p=>p.ativo?'Sim':'Não'}],
      ps,{clique:podeEstoqueAdega()?p=>modalVinho(p):null,vazio:'Nenhum vinho cadastrado.'})}</div>`;
@@ -65,7 +77,11 @@ async function adegaVinhos(ab){
 }
 function modalVinho(p){
   const e=p||{};const pp=podePreco(),pc=podeCusto();
+  window._vnFoto=null;window._vnTiraFoto=false;
   abrir(`<h2>${p?'Editar vinho':'Novo vinho'}</h2><div class="sub">Cadastro da FL Adega (separado dos produtos da Roca Imports).</div>
+   <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><div id="vn_fprev">${fotoProd(e,1)}</div>
+    <div><label class="btn-arquivo"><span>📷 ${e.foto_url?'Trocar foto':'Adicionar foto'}</span><input type="file" id="vn_foto" accept="image/*" hidden></label>
+     ${e.foto_url?'<button type="button" class="lk sm" id="vn_frem">remover foto</button>':''}<div class="mut peq" style="margin-top:4px">Tire a foto da garrafa ou escolha da galeria.</div></div></div>
    <div class="c2"><div class="campo"><label>SKU *</label><input id="vn_sku" value="${esc(e.sku||'')}"></div>
     <div class="campo"><label>Código de barras</label><div class="pv-busca"><input id="vn_ean" value="${esc(e.ean||'')}" inputmode="numeric">${botaoCamera('vn_ean','Aponte a câmera para o código de barras da garrafa')}</div><div id="vn_ean_st" class="mut peq"></div></div></div>
    <div class="campo"><label>Nome do vinho *</label><input id="vn_nome" value="${esc(e.nome||'')}" placeholder="Ex.: Catena Malbec 750ml"></div>
@@ -79,6 +95,8 @@ function modalVinho(p){
     <div class="campo"><label>Custo de aquisição (R$)</label><input id="vn_custo" inputmode="decimal" value="${e.custo_aquisicao!=null?String(e.custo_aquisicao).replace('.',','):''}" ${pc?'':'disabled placeholder="Sem permissão"'}></div>
     <div class="campo"><label>Situação</label><select id="vn_at"><option value="1" ${e.ativo!==false?'selected':''}>Ativo (aparece no PDV)</option><option value="0" ${e.ativo===false?'selected':''}>Inativo</option></select></div></div>
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="vn_ok">Salvar</button></div>`,true);
+  $('vn_foto').onchange=ev=>{const f=ev.target.files[0];if(!f)return;window._vnFoto=f;window._vnTiraFoto=false;const u=URL.createObjectURL(f);$('vn_fprev').innerHTML=`<img class="foto-prod g" src="${u}" alt="">`;};
+  if($('vn_frem'))$('vn_frem').onclick=()=>{window._vnTiraFoto=true;window._vnFoto=null;$('vn_fprev').innerHTML=fotoProd({},1);};
   $('vn_ean').onchange=()=>{const v=val('vn_ean').replace(/\s/g,'');const o=v&&prodsOp('adega').find(x=>x.ean===v&&(!p||x.id!==p.id));
     $('vn_ean_st').innerHTML=o?`<span style="color:var(--red)">Já usado por: ${esc(o.nome)}</span>`:(v&&!eanValido(v)?'<span style="color:var(--amb)">Dígito verificador não confere — confira o número.</span>':'');};
   const n=(id,int)=>{const v=val(id);if(v==='')return null;const x=num(v);if(isNaN(x)||x<0)throw new Error('Valor inválido em '+id.replace('vn_',''));return int?Math.round(x):x;};
@@ -93,8 +111,10 @@ function modalVinho(p){
     if(ex)throw new Error(opProd(ex)==='adega'?'Este SKU já existe: '+ex.nome:'Este SKU já é usado por um produto da Roca Imports ('+ex.nome+'). Use outro SKU.');
     if(d.ean){const o=prodsOp('adega').find(x=>x.ean===d.ean&&(!p||x.id!==p.id));if(o)throw new Error('Código de barras já usado por: '+o.nome);}
     if(!p)d.operacao='adega';
-    const r=p?await q(sb.from('fl_produtos').update(d).eq('id',p.id).select().single()):await q(sb.from('fl_produtos').insert(d).select().single());
+    if(window._vnTiraFoto)d.foto_url=null;
+    let r=p?await q(sb.from('fl_produtos').update(d).eq('id',p.id).select().single()):await q(sb.from('fl_produtos').insert(d).select().single());
     const i=REF.produtos.findIndex(x=>x.id===r.id);if(i>=0)REF.produtos[i]=r;else REF.produtos.push(r);
+    if(window._vnFoto){try{r=await enviarFotoProduto(window._vnFoto,r);}catch(er){fechar();toast('Vinho salvo, mas a foto não foi enviada: '+msgErro(er),7000);if(area==='adega')ir('adega');return;}}
     fechar();toast('Vinho salvo.');if(area==='adega')ir('adega');});
 }
 function modalAjusteAdega(pid){

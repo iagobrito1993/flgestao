@@ -6,5 +6,6 @@ for i in 1 2; do
  $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_fornecedores.sql 2>&1 | grep -v NOTICE | tail -5
  $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_bonificacao.sql 2>&1 | grep -v NOTICE | tail -5
  $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_adega_estoque.sql 2>&1 | grep -v NOTICE | tail -5
+ $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_fotos.sql 2>&1 | grep -v NOTICE | tail -5
 done
 echo reset-ok

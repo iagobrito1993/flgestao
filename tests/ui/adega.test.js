@@ -143,6 +143,25 @@ await cen('9. Lançamento manual: vinho existente com quantidade e custo; códig
   await p.context().close();
 });
 
+await cen('10. Fotos: adicionar no cadastro do vinho, aparece no estoque e no PDV, remover; foto do vinho novo no recebimento',async()=>{
+  const img='/tmp/uitest/fixtures/foto_codigo.jpg';
+  const p=await abrir(b,'iagobrito@hotmail.com');await irAdega(p,'Vinhos');await p.click('td >> text=Pinot Noir Reserva 750ml');await p.waitForSelector('#vn_foto',{state:'attached'});
+  await p.setInputFiles('#vn_foto',img);await p.waitForSelector('#vn_fprev img');await p.click('#vn_ok');await p.waitForSelector('#vn_ok',{state:'detached'});await p.waitForTimeout(300);
+  const up=await p.evaluate(()=>window.__uploads||[]);assert(up.length===1&&/^fl-fotos\/produtos\/.+\.jpg$/.test(up[0]),'upload no bucket de fotos: '+up);
+  const v=await one(`select foto_url from fl_produtos where sku='PIN-NOI'`);assert(/^\/fotos-teste\/fl-fotos\/produtos\//.test(v.foto_url||''),'foto_url gravada: '+v.foto_url);
+  await p.click('.abas2 >> text=Estoque');await p.waitForTimeout(400);assert(await p.$(`#conteudo img.foto-prod[src="${v.foto_url}"]`),'foto no estoque');
+  assert(await p.$('#conteudo .foto-prod.sem'),'vinho sem foto mostra o ícone');
+  await p.click('.abas2 >> text=Vinhos');await p.waitForTimeout(300);await p.click('td >> text=Pinot Noir Reserva 750ml');await p.waitForSelector('#vn_frem');await p.click('#vn_frem');await p.click('#vn_ok');await p.waitForSelector('#vn_ok',{state:'detached'});
+  assert((await one(`select foto_url from fl_produtos where sku='PIN-NOI'`)).foto_url===null,'foto removida');
+  // vinho novo com foto pelo recebimento
+  await p.click('.barra-acoes >> text=Receber vinhos');await p.waitForSelector('#rb_man');await p.fill('#rb_f','IMPORTADORA DE VINHOS TESTE LTDA');await p.dispatchEvent('#rb_f','input');
+  await p.click('#rb_mnovo');await p.waitForSelector('#nv_nome');await p.fill('#nv_nome','Vinho Com Foto 750ml');await p.fill('#nv_q','2');await p.setInputFiles('#nv_foto',img);await p.click('#nv_ok');await p.waitForSelector('#nv_nome',{state:'detached'});
+  await confirmar(p);await p.waitForTimeout(600);const nf=await one(`select foto_url from fl_produtos where nome='Vinho Com Foto 750ml'`);assert(nf&&/fl-fotos\/produtos\//.test(nf.foto_url||''),'foto do vinho novo: '+JSON.stringify(nf));
+  await p.context().close();
+  const pdv=await abrir(b,'pdv1@teste.com');await pdv.goto(U+'/#pdv');await pdv.reload();await pdv.waitForSelector('#pv_b');await pdv.fill('#pv_b','Com Foto');await pdv.waitForTimeout(300);
+  assert(await pdv.$('#pv_res img.foto-prod'),'foto na busca do PDV');await pdv.context().close();
+});
+
 console.log(`\n${ok} cenários da Adega OK, ${falhas.length} falha(s)`);falhas.forEach(f=>console.log(' - '+f));
 await b.close();await db.end();process.exit(falhas.length?1:0);
 })();

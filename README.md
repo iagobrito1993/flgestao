@@ -38,6 +38,10 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - Cada produto pertence a uma operação (`fl_produtos.operacao`: `roca` ou `adega`). Roca, PDV, recebimento e busca por código só enxergam os da própria operação; o banco recusa misturar (compra, troca de operação com estoque).
 - Menu FL Adega → Estoque de vinhos: saldo da loja, valor a custo/venda, margem, sem preço/estoque baixo; Receber vinhos (mesma leitura de nota, com dados do vinho e preço de venda); Novo vinho; Ajustar estoque/inventário (`fl_adega_ajuste`); Entradas; Fornecedores. Alterações: administrador; operador de PDV só consulta.
 
+## Fotos dos produtos (Parte 6 — `supabase/schema_fotos.sql`)
+- `fl_produtos.foto_url`; fotos enviadas pela tela vão para o bucket público `fl-fotos` (reduzidas para 900px). As fotos do catálogo de vinhos ficam em `img/vinhos/FLA-xxx.jpg` (recortadas do catálogo).
+- Aparecem no Estoque de vinhos, na lista de Vinhos, no cadastro do vinho e na busca/carrinho do PDV.
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
 - `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.

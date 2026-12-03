@@ -191,6 +191,7 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
     const id=await rpc('fl_compra_criar',{p:{fornecedor:fo.nome,fornecedor_id:fo.id,fornecedor_dados:{cnpj:fo.cnpj||''},espelho_path:esp,pedido:window._rb.pedido?.numero_pedido||null,documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
       itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd+(i.bonus||0),bonificado:i.bonus||0,recebido:i.recebido,custo_nota:i.custo_unit,custo_unit:custoMedioRb(i),codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
     const novos=it.filter(i=>!i.produto_id).length;
+    for(const i of it.filter(i=>!i.produto_id&&i._foto)){try{const pr=(await q(sb.from('fl_produtos').select('*').ilike('sku',i.novo.sku).limit(1)))[0];if(pr)await enviarFotoProduto(i._foto,pr);}catch(e){toast('Entrada registrada, mas a foto de '+i.novo.nome+' não foi enviada: '+msgErro(e),7000);}}
     try{REF.produtos=await tudo(()=>sb.from('fl_produtos').select('*').order('nome'));REF.codigos=await tudo(()=>sb.from('fl_codigos').select('*'));}catch{}
     fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+'.',5000);if(ADG){abaAdega='recebimentos';ir('adega');}else{abaRoca='recebimentos';ir('roca');}});
 }
@@ -246,6 +247,7 @@ function fichaVinhoRb(pre){pre=pre||{};const pp=podePreco(),pc=podeCusto();
     <div class="campo"><label>Tipo</label><select id="nv_tipo"><option value="">—</option>${['Tinto','Branco','Rosé','Espumante','Fortificado','Sobremesa','Laranja'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="campo"><label>Uva</label><input id="nv_uva"></div></div>
    <div class="c3"><div class="campo"><label>Vinícola / marca</label><input id="nv_marca"></div><div class="campo"><label>País</label><input id="nv_pais"></div><div class="campo"><label>Região</label><input id="nv_reg"></div></div>
    <div class="c3"><div class="campo"><label>Safra</label><input id="nv_safra" inputmode="numeric"></div><div class="campo"><label>Volume (ml)</label><input id="nv_vol" inputmode="numeric" value="750"></div>${pp?'<div class="campo"><label>Preço de venda (R$)</label><input id="nv_preco" inputmode="decimal"></div>':'<div></div>'}</div>
+   <div class="campo"><label>Foto da garrafa (opcional)</label><input type="file" id="nv_foto" accept="image/*"></div>
    <div class="c3"><div class="campo"><label>Quantidade que chegou *</label><input id="nv_q" inputmode="numeric" value="${esc(val('rb_mq')||'1')}"></div>${pc?'<div class="campo"><label>Custo unitário (R$)</label><input id="nv_custo" inputmode="decimal"></div>':'<div></div>'}<div></div></div>
    <div class="rodape" style="justify-content:flex-start"><button class="pri" id="nv_ok">Adicionar à entrada</button><button onclick="$('rb_nv').innerHTML=''">Fechar</button><span id="nv_er" style="color:var(--red)"></span></div></div>`;
   $('nv_ok').onclick=()=>{try{
@@ -257,7 +259,7 @@ function fichaVinhoRb(pre){pre=pre||{};const pp=podePreco(),pc=podeCusto();
     if(ean){const o=prodsOp('adega').find(x=>x.ean===ean);if(o)throw new Error('Este código de barras já é do vinho: '+o.nome+'. Use a busca para adicioná-lo.');if((window._rb.itens||[]).some(i=>!i.produto_id&&i.novo.ean===ean))throw new Error('Este código de barras já está em outro vinho novo desta entrada.');if(!eanValido(ean))throw new Error('Código de barras com dígito verificador inválido.');}
     const safra=n('nv_safra',1);if(safra&&(safra<1900||safra>new Date().getFullYear()+1))throw new Error('Safra inválida.');
     const c=pc?n('nv_custo'):null;
-    window._rb.itens.push({produto_id:null,codigo_forn:null,descricao_forn:null,fator:1,qtd:q,bonus:0,recebido:q,custo_unit:c,
+    window._rb.itens.push({produto_id:null,codigo_forn:null,descricao_forn:null,fator:1,qtd:q,bonus:0,recebido:q,custo_unit:c,_foto:$('nv_foto').files[0]||null,
       novo:{sku,nome,ean,unidade:'UN',ncm:null,marca:val('nv_marca').trim()||null,categoria:'Vinho',tipo_vinho:val('nv_tipo')||null,uva:val('nv_uva').trim()||null,safra,volume_ml:n('nv_vol',1),pais:val('nv_pais').trim()||null,regiao:val('nv_reg').trim()||null,preco_venda:pp?n('nv_preco'):null}});
     $('rb_nv').innerHTML='';$('rb_p').value='';toast('Vinho novo adicionado à entrada.');window._rb_desenhar();}
     catch(e){$('nv_er').textContent=e.message;}};
@@ -451,7 +453,7 @@ TELAS.pdv=async function(){
   const busca=$('pv_b');
   const achar=t=>{const tt=norm(t),dig=t.replace(/\D/g,'');return PDV.prods.filter(p=>(dig.length>=8&&p.ean===dig)||(p.sku&&p.sku.toUpperCase()===t.toUpperCase().trim())||norm(p.nome+' '+(p.sku||'')).includes(tt)).slice(0,8);};
   busca.oninput=()=>{const t=busca.value.trim();if(!t){$('pv_res').innerHTML='';return;}const r=achar(t);
-    $('pv_res').innerHTML=r.length?`<div class="lista-res">${r.map(p=>`<button data-p="${p.produto_id}"><span>${esc(p.nome)} <small class="mut">${esc(p.sku||'')}${p.safra?' · '+p.safra:''}</small></span><span>${p.preco!=null?brl(+p.preco):'<span class="tag r">sem preço</span>'} · <b>${nf(+p.disponivel)}</b> em Cuiabá</span></button>`).join('')}</div>`:'<div class="mut peq">Nada encontrado.</div>';
+    $('pv_res').innerHTML=r.length?`<div class="lista-res">${r.map(p=>`<button data-p="${p.produto_id}"><span style="display:flex;gap:10px;align-items:center;text-align:left">${fotoProd(produto(p.produto_id))}<span>${esc(p.nome)} <small class="mut">${esc(p.sku||'')}${p.safra?' · '+p.safra:''}</small></span></span><span>${p.preco!=null?brl(+p.preco):'<span class="tag r">sem preço</span>'} · <b>${nf(+p.disponivel)}</b> em Cuiabá</span></button>`).join('')}</div>`:'<div class="mut peq">Nada encontrado.</div>';
     $('pv_res').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{addPDV(b.dataset.p);busca.value='';$('pv_res').innerHTML='';busca.focus();});};
   busca.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const r=achar(busca.value.trim());if(r.length){addPDV(r[0].produto_id);busca.value='';$('pv_res').innerHTML='';}};
   if($('pv_cam'))$('pv_cam').onclick=async()=>{try{const cod=await lerCodigoBarras('Aponte a câmera para o código de barras do vinho');if(!cod)return;const r=achar(cod);
@@ -470,7 +472,7 @@ function addPDV(pid){const p=PDV.prods.find(x=>x.produto_id===pid);if(!p)return;
 function totalPDV(){const b=soma(PDV.itens,i=>i.qtd*(+PDV.prods.find(p=>p.produto_id===i.produto_id).preco));const d=num(val('pv_desc'))||0;return {bruto:b,desconto:d,total:Math.round((b-d)*100)/100};}
 function desenharPDV(){
   if(!$('pv_itens'))return;
-  $('pv_itens').innerHTML=PDV.itens.length?`<table class="t"><thead><tr><th>Vinho</th><th class="n">Preço</th><th class="n">Qtd</th><th class="n">Total</th><th></th></tr></thead><tbody>${PDV.itens.map((i,k)=>{const p=PDV.prods.find(x=>x.produto_id===i.produto_id);return `<tr><td>${esc(p.nome)} <span class="mut peq">${esc(p.sku||'')} · ${nf(+p.disponivel)} disp.</span></td><td class="n">${brl(+p.preco)}</td>
+  $('pv_itens').innerHTML=PDV.itens.length?`<table class="t"><thead><tr><th>Vinho</th><th class="n">Preço</th><th class="n">Qtd</th><th class="n">Total</th><th></th></tr></thead><tbody>${PDV.itens.map((i,k)=>{const p=PDV.prods.find(x=>x.produto_id===i.produto_id);return `<tr><td><div style="display:flex;gap:8px;align-items:center">${fotoProd(produto(p.produto_id))}<span>${esc(p.nome)} <span class="mut peq">${esc(p.sku||'')} · ${nf(+p.disponivel)} disp.</span></span></div></td><td class="n">${brl(+p.preco)}</td>
     <td class="n"><button class="sm" onclick="qtdPDV(${k},-1)">−</button> <b style="display:inline-block;min-width:26px;text-align:center">${i.qtd}</b> <button class="sm" onclick="qtdPDV(${k},1)">+</button></td><td class="n">${brl(i.qtd*p.preco)}</td><td><button class="lk sm" onclick="PDV.itens.splice(${k},1);desenharPDV()">remover</button></td></tr>`;}).join('')}</tbody></table>`:'<div class="vazio">Nenhum item. Bipe ou busque um vinho.</div>';
   const t=totalPDV();
   $('pv_din').innerHTML=PDV.forma==='dinheiro'?`<div class="campo"><label>Valor recebido (R$)</label><input id="pv_rec" inputmode="decimal" value="${PDV.recebido??''}"></div><div class="campo"><label>Troco</label><div id="pv_troco" class="pdv-troco">—</div></div>`:'';

@@ -103,6 +103,7 @@ http.createServer(async(req,res)=>{
       finally{c.release();}
       return;
     }
+    if(req.url.startsWith('/fotos-teste/')){res.setHeader('content-type','image/jpeg');res.end(require('fs').readFileSync('/tmp/uitest/fixtures/foto_codigo.jpg'));return;}
     if(req.url==='/__ia_chamadas'){res.end(JSON.stringify(CHAMADAS_IA.splice(0)));return;}
     if(req.url==='/__log'){res.end(JSON.stringify(LOG.splice(0)));return;}
     let p=decodeURIComponent(req.url.split('?')[0]);if(p==='/')p='/index.html';
