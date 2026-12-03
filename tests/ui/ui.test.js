@@ -181,7 +181,7 @@ await cen('Venda sem custo → "Margem pendente de conferência"; receita zerada
 await cen('PDV: 2 vinhos a R$ 80, R$ 200 em dinheiro → R$ 160, troco R$ 40, baixa só na Adega',async()=>{
   const roca0=await saldo('VIN-MAL','Cuiabá (Roca)');
   const p=await abrir(b,'pdv1@teste.com');const menu=(await p.$$eval('#nav button',x=>x.map(e=>e.textContent))).join('|');
-  assert(menu==='Início|Abrir PDV|Fechamento de caixa','menu do caixa: '+menu);
+  assert(menu==='Início|Abrir PDV|Estoque de vinhos|Fechamento de caixa','menu do caixa: '+menu);
   await p.click('text=FL Adega → Abrir PDV');await p.waitForSelector('#pv_b');
   await p.fill('#pv_b','malbec');await p.waitForSelector('.lista-res');const lr=await p.innerText('.lista-res');assert(/R\$\s*80,00/.test(lr)&&/10\s*em Cuiabá/.test(lr),'preço/disponível: '+lr);
   await p.press('#pv_b','Enter');await p.fill('#pv_b','7891234567895');await p.press('#pv_b','Enter');
@@ -243,7 +243,7 @@ await cen('Usuários e permissões: convidar, primeiro acesso recebe o perfil, d
   const p=await abrir(b,'iagobrito@hotmail.com');await p.click('#nav >> text=Usuários e permissões');await p.waitForSelector('text=Convidar funcionário');
   await p.click('text=Convidar funcionário');await p.fill('#us_n','Novo Caixa');await p.fill('#us_e','novo@teste.com');await p.selectOption('#us_p','pdv');await p.check('#us_d');await p.click('#us_ok');
   await p.waitForSelector('text=Aguardando primeiro acesso');await shot(p,'usuarios');await p.context().close();
-  const n=await abrir(b,'novo@teste.com');const menu=(await n.$$eval('#nav button',x=>x.map(e=>e.textContent))).join('|');assert(menu==='Início|Abrir PDV|Fechamento de caixa','perfil do convidado: '+menu);
+  const n=await abrir(b,'novo@teste.com');const menu=(await n.$$eval('#nav button',x=>x.map(e=>e.textContent))).join('|');assert(menu==='Início|Abrir PDV|Estoque de vinhos|Fechamento de caixa','perfil do convidado: '+menu);
   await n.click('text=FL Adega → Abrir PDV');await n.waitForSelector('#pv_desc');assert(!(await n.$eval('#pv_desc',e=>e.disabled)),'permissão de desconto não aplicada');await n.context().close();
   const a=await abrir(b,'iagobrito@hotmail.com');await a.click('#nav >> text=Usuários e permissões');await a.click('text=novo@teste.com');await a.uncheck('#us_a');await a.click('#us_ok');await a.waitForTimeout(500);await a.context().close();
   const n2=await abrir(b,'novo@teste.com').catch(()=>null);

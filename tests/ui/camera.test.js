@@ -91,12 +91,13 @@ await cen('7. PDV no navegador: botão Câmera adiciona o vinho pelo código',as
 });
 
 await cen('8. Receber mercadoria: Câmera no campo Produto adiciona o item; tela sem rolagem lateral no celular',async()=>{
+  await db.query(`update fl_produtos set ean=null where sku='VIN-MAL'`);await db.query(`update fl_produtos set ean=$1 where sku='FONE-X'`,[EAN]);
   const p=await entrar(b,'iagobrito@hotmail.com',{iphone:true});await p.goto(URL+'#roca');await p.reload();await p.waitForSelector('text=Receber mercadoria');
   await p.click('.barra-acoes >> text=Receber mercadoria');await p.waitForSelector('#rb_p');
   const larg=await p.evaluate(()=>{const m=document.getElementById('modal');return [...m.querySelectorAll('input,select')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>m.getBoundingClientRect().right+1).map(e=>e.id||e.type);});
   assert(!larg.length,'campos passando da tela: '+larg.join(','));
   await p.click('#rb_p ~ .cam-btn');for(let k=0;k<60&&!(await p.$('#rb_it table'));k++)await p.waitForTimeout(250);
-  assert((await p.innerText('#rb_it')).includes('Malbec Reserva'),'produto adicionado pela câmera');await p.screenshot({path:'/tmp/uitest/cam_receb.png'});
+  assert((await p.innerText('#rb_it')).includes('Fone Bluetooth X'),'produto da Roca adicionado pela câmera');await p.screenshot({path:'/tmp/uitest/cam_receb.png'});
   await p.click('#rb_p ~ .cam-btn');await p.waitForSelector('#scan',{state:'detached',timeout:15000});await p.waitForTimeout(300);
   const l=await p.$$eval('#rb_it tbody tr',t=>t.length);assert(l===1,'mesmo produto não duplica linha');await p.context().close();
 });

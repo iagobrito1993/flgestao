@@ -7,9 +7,12 @@ const pf=()=>perfil||{};
 const podeRoca=()=>master()||['roca','estoque','compras'].includes(papel());
 const podePDV=()=>master()||['pdv','operacao'].includes(papel());
 const podeFin=op=>master()||(papel()==='financeiro'&&(op?OPS(perfil).includes(op):OPS(perfil).length>0));
+const podePreco=()=>master()||['financeiro','compras'].includes(papel())||pf().pode_editar_custo;
 const podeCusto=()=>master()||['financeiro','compras'].includes(papel())||pf().pode_editar_custo;
 const locaisRoca=()=>REF.locais.filter(l=>l.ativo&&(empresa(l.empresa_id).operacao==='roca'));
 const lojaAdega=()=>REF.locais.find(l=>l.ativo&&l.tipo==='loja'&&empresa(l.empresa_id).operacao==='adega');
+const opProd=p=>(p&&p.operacao)||'roca';
+const prodsOp=op=>REF.produtos.filter(p=>opProd(p)===op);
 const contasRoca=()=>REF.contasML.filter(c=>empresa(c.empresa_id).operacao==='roca');
 function nfq(n){return nf(n,3);}
 
@@ -20,12 +23,14 @@ TELAS.inicio=async function(){
     <div class="botoes"><button class="pri" onclick="ir('roca','sp')">Criar remessa para São Paulo</button><button class="pri" onclick="ir('roca','full')">Criar remessa para o Full</button>
     <button onclick="ir('roca','receber')">Receber mercadoria</button><button onclick="ir('roca','estoque')">Estoque por local e conta</button><button onclick="ir('roca','remessas')">Remessas</button><button onclick="ir('roca','produtos')">Produtos</button></div><div id="ini_roca" class="mut peq"></div></div>`);
   if(podePDV()||podeFin('adega'))cards.push(`<div class="secao op"><h2>FL Adega <small>vinhos · loja de Cuiabá</small></h2>
-    <div class="botoes">${podePDV()?`<button class="pri" onclick="ir('pdv')">FL Adega → Abrir PDV</button>`:''}<button onclick="ir('fechamento')">Fechamento de caixa</button></div></div>`);
+    <div class="botoes">${podePDV()?`<button class="pri" onclick="ir('pdv')">FL Adega → Abrir PDV</button>`:''}${master()?`<button class="pri" onclick="ir('adega','receber')">Receber vinhos</button>`:''}<button onclick="ir('adega')">Estoque de vinhos</button><button onclick="ir('fechamento')">Fechamento de caixa</button></div><div class="mut peq" id="ini_adega" style="margin-top:8px"></div></div>`);
   if(podeFin())cards.push(`<div class="secao op"><h2>Financeiro <small>vendas, extratos, repasses e margens</small></h2>
     <div class="botoes"><button class="pri" onclick="ir('conc','vendas')">Importar arquivo de vendas</button><button class="pri" onclick="ir('conc','extrato')">Importar extrato bancário</button>
     <button onclick="ir('conc','conferencia')">Conferência dos repasses</button><button onclick="ir('conc','ganho')">Ganho e margem</button></div></div>`);
   if(master())cards.push(`<div class="secao op"><h2>Administração</h2><div class="botoes"><button onclick="ir('usuarios')">Usuários e permissões</button><button onclick="ir('visao')">Visão geral</button><button onclick="ir('integracoes')">Configurações</button></div></div>`);
   $('conteudo').innerHTML=`<div class="mut" style="margin-bottom:12px">Olá, ${esc(pf().nome||pf().email)}. Estas são as operações liberadas para o seu perfil.</div><div class="grade2">${cards.join('')||'<div class="aviso">Nenhuma operação liberada. Fale com o administrador.</div>'}</div>`;
+  if(podePDV()||podeFin('adega')){try{const l=await rpc('fl_estoque_adega');const at=l.filter(x=>x.ativo);
+    $('ini_adega').innerHTML=`${nfq(soma(at,x=>Math.max(0,+x.fisico)))} garrafas em estoque · ${at.filter(x=>+x.fisico<=0).length} rótulos zerados · ${at.filter(x=>x.preco_venda==null).length} sem preço`;}catch(e){}}
   if(podeRoca()){try{const r=await q(sb.from('fl_remessas').select('status'));const c=s=>r.filter(x=>x.status===s).length;
     $('ini_roca').innerHTML=`${c('aberta')+c('separada')} remessa(s) em preparação · ${c('em_transito')} em trânsito · ${c('divergente')?'<b style="color:var(--red)">'+c('divergente')+' com divergência</b>':'0 com divergência'}`;}catch(e){}}
 };
@@ -61,7 +66,7 @@ async function rocaEstoque(ab){
   $('fr_b').oninput=()=>{fRoca.busca=val('fr_b');clearTimeout(rocaEstoque.t);rocaEstoque.t=setTimeout(()=>ir('roca'),350);};
   $('fr_l').onchange=()=>{fRoca.local=val('fr_l');ir('roca');};
 }
-const TIPO_MOV={compra:'Recebimento',transferencia_saida:'Saída (remessa)',transferencia_entrada:'Entrada (remessa)',venda:'Venda',estorno_venda:'Estorno de venda',ajuste:'Ajuste',saldo_inicial:'Saldo inicial',perda:'Perda',devolucao_venda:'Devolução'};
+const TIPO_MOV={compra:'Recebimento',transferencia_saida:'Saída (remessa)',transferencia_entrada:'Entrada (remessa)',venda:'Venda',estorno_venda:'Estorno de venda',ajuste:'Ajuste',saldo_inicial:'Saldo inicial',perda:'Perda',devolucao_venda:'Devolução',consumo_interno:'Consumo interno'};
 async function historicoMov(pid,loc,nome,nomeLoc){
   const m=await q(sb.from('fl_mov').select('data,tipo,qtd,documento,responsavel,origem,ml_conta_id,obs').eq('produto_id',pid).eq('local_id',loc).order('data',{ascending:false}).order('id',{ascending:false}).limit(500));
   detalhar(`${nome} · ${nomeLoc}`,'Histórico de movimentações (mais recente primeiro).',[{t:'Data',v:x=>fdh(x.data)},{t:'Tipo',v:x=>TIPO_MOV[x.tipo]||x.tipo},{t:'Qtd',v:x=>+x.qtd,n:1,fmt:nfq},
@@ -70,7 +75,7 @@ async function historicoMov(pid,loc,nome,nomeLoc){
 // --- produtos
 async function rocaProdutos(ab){
   const t=norm(fRoca.busca);
-  const ps=REF.produtos.filter(p=>!t||norm((p.sku||'')+' '+p.nome+' '+(p.ean||'')).includes(t));
+  const ps=prodsOp('roca').filter(p=>!t||norm((p.sku||'')+' '+p.nome+' '+(p.ean||'')).includes(t));
   $('conteudo').innerHTML=ab+`<div class="filtros"><div><label>Buscar SKU, descrição ou código de barras</label><input id="fr_b" value="${esc(fRoca.busca)}"></div></div>
    <div class="secao">${tabela([{t:'SKU',v:p=>p.sku||'—'},{t:'Descrição',v:p=>p.nome},{t:'Código de barras',v:p=>p.ean||''},{t:'Unidade',v:p=>p.unidade},
      ...(podeCusto()?[{t:'Custo de aquisição',v:p=>p.custo_aquisicao==null?null:+p.custo_aquisicao,n:1}]:[]),{t:'Ativo',v:p=>p.ativo?'Sim':'Não'}],ps,{clique:p=>modalProdutoRoca(p)})}</div>`;
@@ -84,31 +89,31 @@ function modalProdutoRoca(p){
    <div class="c2"><div class="campo"><label>Unidade de medida</label><select id="pr_un">${['UN','CX','PCT','KG','L','PAR','KIT'].map(u=>`<option ${(e.unidade||'UN')===u?'selected':''}>${u}</option>`).join('')}</select></div>
    <div class="campo"><label>Custo de aquisição (R$)</label><input id="pr_custo" inputmode="decimal" value="${e.custo_aquisicao!=null?String(e.custo_aquisicao).replace('.',','):''}" ${podeCusto()?'':'disabled placeholder="Sem permissão para editar custo"'}></div></div>
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="pr_ok">Salvar</button></div>`);
-  $('pr_ean').onchange=()=>{const v=val('pr_ean').replace(/\s/g,'');const o=v&&REF.produtos.find(x=>x.ean===v&&(!p||x.id!==p.id));
+  $('pr_ean').onchange=()=>{const v=val('pr_ean').replace(/\s/g,'');const o=v&&prodsOp('roca').find(x=>x.ean===v&&(!p||x.id!==p.id));
     $('pr_ean_st').innerHTML=o?`<span style="color:var(--red)">Já usado por: ${esc(o.nome)}</span>`:(v&&!eanValido(v)?'<span style="color:var(--amb)">Dígito verificador não confere — confira o número.</span>':'');};
   if(!p)$('pr_sku').onblur=()=>{const s=val('pr_sku').toUpperCase();const ex=REF.produtos.find(x=>x.sku&&x.sku.toUpperCase()===s);if(ex){toast('SKU já cadastrado: abrindo o cadastro.');modalProdutoRoca(ex);}};
   $('pr_ok').onclick=()=>rodar($('pr_ok'),async()=>{
-    const d={sku:val('pr_sku').toUpperCase()||null,nome:val('pr_nome'),ean:val('pr_ean').replace(/\s/g,'')||null,unidade:val('pr_un')};
+    const d={sku:val('pr_sku').toUpperCase()||null,nome:val('pr_nome'),ean:val('pr_ean').replace(/\s/g,'')||null,unidade:val('pr_un')};if(!p)d.operacao='roca';
     if(!d.sku)throw new Error('Informe o SKU.');if(!d.nome)throw new Error('Informe a descrição.');
     if(podeCusto()){const c=num(val('pr_custo'));d.custo_aquisicao=val('pr_custo')===''?null:(isNaN(c)||c<0?(()=>{throw new Error('Custo inválido.');})():c);}
     const ex=REF.produtos.find(x=>x.sku&&x.sku.toUpperCase()===d.sku&&(!p||x.id!==p.id));if(ex){modalProdutoRoca(ex);throw new Error('Este SKU já existe — cadastro aberto.');}
-    if(d.ean){const o=REF.produtos.find(x=>x.ean===d.ean&&(!p||x.id!==p.id));if(o)throw new Error('Código de barras já usado por: '+o.nome);}
+    if(d.ean){const o=prodsOp('roca').find(x=>x.ean===d.ean&&(!p||x.id!==p.id));if(o)throw new Error('Código de barras já usado por: '+o.nome);}
     const r=p?await q(sb.from('fl_produtos').update(d).eq('id',p.id).select().single()):await q(sb.from('fl_produtos').insert(d).select().single());
     const i=REF.produtos.findIndex(x=>x.id===r.id);if(i>=0)REF.produtos[i]=r;else REF.produtos.push(r);
     fechar();toast('Produto salvo.');if(area==='roca')ir('roca');});
 }
 // seletor de produto por SKU / descrição / código de barras
-function campoProduto(id,ph){return `<div class="pv-busca"><input id="${id}" list="${id}_dl" placeholder="${ph||'SKU, descrição ou código de barras'}" autocomplete="off">${botaoCamera(id,'Aponte a câmera para o código de barras do produto')}</div><datalist id="${id}_dl">${REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')}</datalist>`;}
-function acharProduto(txt){const t=String(txt||'').trim();if(!t)return null;const tu=t.toUpperCase();const sku=tu.split(' · ')[0];
-  return REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===sku)||REF.produtos.find(p=>p.ean&&p.ean===t.replace(/\D/g,''))||REF.produtos.find(p=>norm((p.sku?p.sku+' · ':'')+p.nome)===norm(t))||REF.produtos.find(p=>norm(p.nome)===norm(t));}
+function campoProduto(id,ph,op){op=op||'roca';return `<div class="pv-busca"><input id="${id}" list="${id}_dl" placeholder="${ph||'SKU, descrição ou código de barras'}" autocomplete="off">${botaoCamera(id,'Aponte a câmera para o código de barras do produto')}</div><datalist id="${id}_dl">${prodsOp(op).filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')}</datalist>`;}
+function acharProduto(txt,op){const t=String(txt||'').trim();if(!t)return null;const tu=t.toUpperCase();const sku=tu.split(' · ')[0];const P=prodsOp(op||'roca');
+  return P.find(p=>p.sku&&p.sku.toUpperCase()===sku)||P.find(p=>p.ean&&p.ean===t.replace(/\D/g,''))||P.find(p=>norm((p.sku?p.sku+' · ':'')+p.nome)===norm(t))||P.find(p=>norm(p.nome)===norm(t));}
 // --- recebimentos
-async function rocaRecebimentos(ab){
-  const cs=await q(sb.from('fl_compras').select('*,fl_compra_itens(*),fl_compra_receb(*,fl_compra_receb_itens(*))').order('id',{ascending:false}).limit(300));
+async function rocaRecebimentos(ab,op){op=op||'roca';
+  const cs=(await q(sb.from('fl_compras').select('*,fl_compra_itens(*),fl_compra_receb(*,fl_compra_receb_itens(*))').order('id',{ascending:false}).limit(300))).filter(c=>(empresa(c.empresa_id).operacao||'roca')===op);
   cs.forEach(c=>{c.prev=soma(c.fl_compra_itens,i=>i.qtd);c.rec=soma(c.fl_compra_receb.flatMap(r=>r.fl_compra_receb_itens),i=>i.qtd);});
   $('conteudo').innerHTML=ab+`<div class="secao"><h2>Compras e recebimentos <small>clique para ver os itens e receber o restante</small></h2>
    ${tabela([{t:'Nº',v:c=>c.id},{t:'Data',v:c=>fd(c.data)},{t:'Fornecedor',v:c=>c.fornecedor},{t:'Documento',v:c=>c.documento||''},{t:'Local',v:c=>local(c.local_id).nome},
      {t:'Comprado',v:c=>c.prev,n:1,fmt:nfq},{t:'Recebido',v:c=>c.rec,n:1,fmt:nfq},{t:'Pendente',v:c=>c.prev-c.rec,n:1,fmt:nfq},
-     {t:'Status',v:c=>c.status,h:c=>`<span class="tag ${c.status==='recebida'?'v':c.status==='parcial'?'a':''}">${c.status}</span>`}],cs,{clique:abrirCompra,vazio:'Nenhum recebimento ainda.'})}</div>`;
+     {t:'Status',v:c=>c.status,h:c=>`<span class="tag ${c.status==='recebida'?'v':c.status==='parcial'?'a':''}">${c.status}</span>`}],cs,{clique:abrirCompra,vazio:op==='adega'?'Nenhuma entrada de vinhos ainda. Use “Receber vinhos”.':'Nenhum recebimento ainda.'})}</div>`;
 }
 function abrirCompra(c){
   const rec=it=>soma(c.fl_compra_receb.flatMap(r=>r.fl_compra_receb_itens).filter(x=>x.item_id===it.id),x=>x.qtd);
@@ -123,37 +128,38 @@ function abrirCompra(c){
     const itens=[...document.querySelectorAll('.rc_q')].map(x=>({item_id:+x.dataset.i,qtd:num(x.value)||0,max:+x.dataset.max})).filter(x=>x.qtd>0);
     if(!itens.length)throw new Error('Informe a quantidade que chegou.');const ex=itens.find(x=>x.qtd>x.max);if(ex)throw new Error('Quantidade maior que a pendente.');
     await rpc('fl_compra_receber',{p_compra:c.id,p_itens:itens.map(({item_id,qtd})=>({item_id,qtd})),p_data:val('rc_d'),p_documento:val('rc_doc')||null,p_chave:window._rc_chave});
-    fechar();toast('Recebimento registrado.');abaRoca='recebimentos';ir('roca');});
+    fechar();toast('Recebimento registrado.');if((empresa(c.empresa_id).operacao||'roca')==='adega'){abaAdega='recebimentos';ir('adega');}else{abaRoca='recebimentos';ir('roca');}});
 }
-function modalRecebimento(){
-  const locs=locaisRoca().filter(l=>l.tipo!=='full');window._rb={chave:novaChave(),itens:[],forn:null};
-  abrir(`<h2>Receber mercadoria</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
+function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='adega';
+  const locs=ADG?[lojaAdega()].filter(Boolean):locaisRoca().filter(l=>l.tipo!=='full');window._rb={chave:novaChave(),itens:[],forn:null,op};
+  abrir(`<h2>${ADG?'Receber vinhos · FL Adega':'Receber mercadoria'}</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
    <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal</b> — arraste aqui o XML, o PDF ou a foto da DANFE (pode ser mais de uma: a nota de venda e a nota de bonificação), ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
      <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" multiple class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
    <div class="drop" id="rb_ez" style="padding:12px;margin-bottom:12px"><b>Espelho do pedido (bonificações)</b> — se a compra tem bonificação, anexe aqui o PDF ou a foto do espelho do pedido, ou <button class="lk" onclick="$('rb_ep').click()">escolha / fotografe</button>.<div class="mut peq">O sistema separa a quantidade paga da bonificada e calcula o custo médio de cada item (total pago ÷ quantidade paga + bonificada). Também dá para digitar na coluna "Bonificado".</div>
      <input type="file" id="rb_ep" accept="application/pdf,image/*" class="oculto"><div id="rb_epst" class="peq" style="margin-top:6px"></div></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f" list="rb_f_dl" autocomplete="off"><datalist id="rb_f_dl"></datalist><div id="rb_fst" class="mut peq"></div></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
    <div id="rb_fc"></div>
-   <div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>Produto</label>${campoProduto('rb_p')}</div></div>
-   <div id="rb_it"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button onclick="modalProdutoRoca()">+ Cadastrar produto</button><button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
+   <div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>${ADG?'Vinho':'Produto'}</label>${campoProduto('rb_p',ADG?'Vinho: SKU, nome ou código de barras':null,op)}</div></div>
+   <div id="rb_it"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button>${ADG?'':'<button onclick="modalProdutoRoca()">+ Cadastrar produto</button>'}<button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
   q(sb.from('fl_fornecedores').select('id,cnpj,nome,cidade,uf').order('nome')).then(l=>{window._rb.fornecedores=l;$('rb_f_dl').innerHTML=l.map(f=>`<option value="${esc(f.nome)}">${esc(f.cnpj||'')}</option>`).join('');statusFornecedor();}).catch(()=>{window._rb.fornecedores=null;});
   $('rb_f').oninput=statusFornecedor;$('rb_f').onchange=statusFornecedor;
   const desenhar=()=>{const R=window._rb;const temNovo=R.itens.some(i=>!i.produto_id);
-    $('rb_it').innerHTML=R.itens.length?`${temNovo?'<datalist id="rb_px_dl">'+REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')+'</datalist>':''}
-     <table class="t"><thead><tr><th>Produto</th><th class="n">Pago</th><th class="n">Bonificado</th><th class="n">Chegou agora</th>${podeCusto()?'<th class="n">Custo nota</th><th class="n" title="Total pago ÷ (pago + bonificado)">Custo médio</th>':''}<th></th></tr></thead><tbody>${R.itens.map((i,k)=>`<tr><td>${i.produto_id?esc((produto(i.produto_id).sku||'')+' · '+nomeProd(i.produto_id))+(i.codigo_forn?`<div class="mut peq">nota: ${esc(i.descricao_forn||'')} (cód. ${esc(i.codigo_forn)}${i.fator!=1?' · ×'+nfq(i.fator):''})</div>`:''):
-       `<span class="tag b">NOVO — será cadastrado</span><div class="c2" style="gap:6px;margin-top:4px"><input value="${esc(i.novo.sku)}" placeholder="SKU" title="SKU" style="max-width:130px" onchange="_rb.itens[${k}].novo.sku=this.value.toUpperCase().trim()"><input value="${esc(i.novo.nome)}" title="Nome do cadastro" onchange="_rb.itens[${k}].novo.nome=this.value"></div>
-        <div class="mut peq">${[i.novo.marca,i.novo.categoria,i.novo.ean?'EAN '+i.novo.ean:'',i.novo.unidade].filter(Boolean).map(esc).join(' · ')}${i.descricao_forn&&i.descricao_forn!==i.novo.nome?' · nota: '+esc(i.descricao_forn):''}</div>
+    $('rb_it').innerHTML=R.itens.length?`${temNovo?'<datalist id="rb_px_dl">'+prodsOp(R.op).filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')+'</datalist>':''}
+     <table class="t"><thead><tr><th>${R.op==='adega'?'Vinho':'Produto'}</th><th class="n">Pago</th><th class="n">Bonificado</th><th class="n">Chegou agora</th>${podeCusto()?'<th class="n">Custo nota</th><th class="n" title="Total pago ÷ (pago + bonificado)">Custo médio</th>':''}${R.op==='adega'&&podePreco()?'<th class="n">Preço de venda</th>':''}<th></th></tr></thead><tbody>${R.itens.map((i,k)=>`<tr><td>${i.produto_id?esc((produto(i.produto_id).sku||'')+' · '+nomeProd(i.produto_id))+(i.codigo_forn?`<div class="mut peq">nota: ${esc(i.descricao_forn||'')} (cód. ${esc(i.codigo_forn)}${i.fator!=1?' · ×'+nfq(i.fator):''})</div>`:''):
+       `<span class="tag b">${R.op==='adega'?'VINHO NOVO':'NOVO'} — será cadastrado</span><div class="c2" style="gap:6px;margin-top:4px"><input value="${esc(i.novo.sku)}" placeholder="SKU" title="SKU" style="max-width:130px" onchange="_rb.itens[${k}].novo.sku=this.value.toUpperCase().trim()"><input value="${esc(i.novo.nome)}" title="Nome do cadastro" onchange="_rb.itens[${k}].novo.nome=this.value"></div>
+        <div class="mut peq">${[i.novo.marca,i.novo.tipo_vinho,i.novo.uva,i.novo.safra,i.novo.volume_ml?i.novo.volume_ml+' ml':'',i.novo.pais,R.op==='adega'?'':i.novo.categoria,i.novo.ean?'EAN '+i.novo.ean:'',i.novo.unidade].filter(Boolean).map(esc).join(' · ')}${i.descricao_forn&&i.descricao_forn!==i.novo.nome?' · nota: '+esc(i.descricao_forn):''}</div>
         <div style="margin-top:4px"><input list="rb_px_dl" placeholder="…ou vincular a um produto já cadastrado" style="max-width:320px" onchange="rbVincularExistente(${k},this.value)"></div>`}</td>
      <td class="n"><input style="width:70px;text-align:right" value="${i.qtd}" inputmode="numeric" onchange="rbQtd(${k},'qtd',this.value)"></td>
      <td class="n"><input style="width:70px;text-align:right" value="${i.bonus||0}" inputmode="numeric" onchange="rbQtd(${k},'bonus',this.value)">${i.bonusFonte?`<div class="mut peq">${esc(i.bonusFonte)}</div>`:''}</td>
      <td class="n"><input style="width:70px;text-align:right" value="${i.recebido}" inputmode="numeric" onchange="_rb.itens[${k}].recebido=num(this.value)||0"></td>
      ${podeCusto()?`<td class="n"><input style="width:85px;text-align:right" value="${i.custo_unit??''}" inputmode="decimal" onchange="_rb.itens[${k}].custo_unit=this.value===''?null:num(this.value);_rb_desenhar()"></td>
        <td class="n"><b>${custoMedioRb(i)==null?'—':brl(custoMedioRb(i))}</b>${i.bonus>0&&i.custo_unit?`<div class="mut peq">−${nf((1-custoMedioRb(i)/i.custo_unit)*100,1)}%</div>`:''}</td>`:''}
+     ${R.op==='adega'&&podePreco()?`<td class="n">${i.produto_id?(produto(i.produto_id).preco_venda!=null?brl(+produto(i.produto_id).preco_venda):'<span class="tag r">sem preço</span>'):`<input style="width:85px;text-align:right" value="${i.novo.preco_venda??''}" inputmode="decimal" placeholder="R$" onchange="_rb.itens[${k}].novo.preco_venda=this.value===''?null:num(this.value);_rb_desenhar()">`}${!i.produto_id&&i.novo.preco_venda&&custoMedioRb(i)?`<div class="mut peq">margem ${nf((1-custoMedioRb(i)/i.novo.preco_venda)*100,1)}%</div>`:''}</td>`:''}
      <td><button class="lk sm" onclick="_rb.itens.splice(${k},1);_rb_desenhar()">remover</button></td></tr>`).join('')}</tbody></table>
      ${podeCusto()&&R.itens.some(i=>i.bonus>0)?`<div class="mut peq" style="margin-top:6px">Total pago ${brl(soma(R.itens,i=>(i.custo_unit||0)*i.qtd))} · ${nfq(soma(R.itens,i=>i.qtd+(i.bonus||0)))} unidades (${nfq(soma(R.itens,i=>i.bonus||0))} bonificadas). O custo médio entra no estoque.</div>`:''}
      ${temNovo?`<div class="info" style="margin-top:6px">${R.itens.filter(i=>!i.produto_id).length} produto(s) novo(s) serão cadastrados com SKU, nome, código de barras e custo da nota quando você confirmar. Ajuste o SKU/nome se quiser.</div>`:''}`:'<div class="vazio">Adicione os produtos (busque pelo SKU ou bipe o código de barras).</div>';};
   window._rb_desenhar=desenhar;desenhar();
-  const add=()=>{const p=acharProduto(val('rb_p'));if(!p){if(val('rb_p'))toast(/^\d{8,14}$/.test(val('rb_p'))?'Código '+val('rb_p')+' não está cadastrado em nenhum produto. Leia a nota fiscal ou cadastre o produto com esse código.':'Produto não encontrado. Cadastre antes.',6000);return;}
+  const add=()=>{const p=acharProduto(val('rb_p'),op);if(!p){if(val('rb_p'))toast(/^\d{8,14}$/.test(val('rb_p'))?'Código '+val('rb_p')+' não está cadastrado em nenhum produto. Leia a nota fiscal ou cadastre o produto com esse código.':'Produto não encontrado. Cadastre antes.',6000);return;}
     if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,bonus:0,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
   const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
@@ -173,7 +179,7 @@ function modalRecebimento(){
       itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd+(i.bonus||0),bonificado:i.bonus||0,recebido:i.recebido,custo_nota:i.custo_unit,custo_unit:custoMedioRb(i),codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
     const novos=it.filter(i=>!i.produto_id).length;
     try{REF.produtos=await tudo(()=>sb.from('fl_produtos').select('*').order('nome'));REF.codigos=await tudo(()=>sb.from('fl_codigos').select('*'));}catch{}
-    fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+'.',5000);abaRoca='recebimentos';ir('roca');});
+    fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+'.',5000);if(ADG){abaAdega='recebimentos';ir('adega');}else{abaRoca='recebimentos';ir('roca');}});
 }
 const CAMPOS_FORN=[['nome','Razão social *'],['fantasia','Nome fantasia'],['cnpj','CNPJ/CPF'],['ie','Inscrição estadual'],['endereco','Endereço'],['cidade','Cidade'],['uf','UF'],['cep','CEP'],['telefone','Telefone'],['email','E-mail'],['obs','Observações']];
 function dadosFornecedor(pref){const d={};CAMPOS_FORN.forEach(([k])=>d[k]=(val(pref+k)||'').trim()||null);if(!d.nome)throw new Error('Informe a razão social do fornecedor.');
@@ -196,7 +202,7 @@ function fichaFornecedorRb(){const R=window._rb;const nome=val('rb_f');const e=R
       $('rb_f_dl').insertAdjacentHTML('beforeend',`<option value="${esc(r.nome)}">`);$('rb_fc').innerHTML='';statusFornecedor();toast('Fornecedor cadastrado.');}
     catch(er){$('rf_er').textContent=msgErro(er);$('rf_ok').disabled=false;}};
   $('rf_nome').focus();}
-function rbVincularExistente(k,txt){const p=acharProduto(txt);if(!p)return toast('Escolha um produto da lista.');const i=window._rb.itens[k];
+function rbVincularExistente(k,txt){const p=acharProduto(txt,window._rb.op);if(!p)return toast('Escolha um produto da lista.');const i=window._rb.itens[k];
   const f=prompt('Quantas unidades de "'+p.nome+'" vêm em 1 '+(i.novo.unidade||'UN')+' da nota? (caixa com 12 = 12)','1');const fator=num(f);if(!(fator>0))return;
   const ex=window._rb.itens.find(x=>x.produto_id===p.id);const q=i.qtd*fator,r=i.recebido*fator,b=(i.bonus||0)*fator;
   if(ex){mesclarItemRb(ex,q,b,i.custo_unit!=null?i.custo_unit/fator:null);ex.recebido+=r;window._rb.itens.splice(k,1);}
@@ -216,7 +222,7 @@ function modalFornecedor(f){const e=f||{};const C=CAMPOS_FORN;
   abrir(`<h2>${f?'Editar fornecedor':'Novo fornecedor'}</h2><div class="c2">${C.map(([k,t])=>`<div class="campo"><label>${t}</label><input id="fo_${k}" value="${esc(e[k]||'')}"></div>`).join('')}</div>
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="fo_ok">Salvar</button></div>`);
   $('fo_ok').onclick=()=>rodar($('fo_ok'),async()=>{const d=dadosFornecedor('fo_');
-    if(f)await q(sb.from('fl_fornecedores').update(d).eq('id',f.id));else await q(sb.from('fl_fornecedores').insert(d));fechar();toast('Fornecedor salvo.');abaRoca='fornecedores';ir('roca');});}
+    if(f)await q(sb.from('fl_fornecedores').update(d).eq('id',f.id));else await q(sb.from('fl_fornecedores').insert(d));fechar();toast('Fornecedor salvo.');if(area==='adega'){abaAdega='fornecedores';ir('adega');}else{abaRoca='fornecedores';ir('roca');}});}
 // --- leitura da nota fiscal no recebimento (XML direto; PDF/foto pela função fl-nf-ia)
 // nada na tela menciona a tecnologia de leitura
 function erroLeitura(t){t=String(t||'');if(/anthropic|claude|\bmodel\b|tokens?\b|api[_ ]?key|non-2xx|fetch/i.test(t))return 'Leitura indisponível no momento. Tente de novo em instantes.';return semIA(t);}
@@ -241,15 +247,15 @@ async function lerNotaIA(f){
   return {forn:{nome:n.fornecedor||'',cnpj:n.cnpj_fornecedor||'',fantasia:n.fornecedor_fantasia||'',ie:n.fornecedor_ie||'',endereco:n.fornecedor_endereco||'',cidade:n.fornecedor_cidade||'',uf:n.fornecedor_uf||'',cep:n.fornecedor_cep||'',telefone:n.fornecedor_telefone||''},
     numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:semIA(n.observacoes||''),origem:tipo==='application/pdf'?'PDF':'foto',bonificacao:notaBon||(n.itens.length&&n.itens.every(ehBon)),
     itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
-      return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:ehBon(i),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
+      return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',tipo_vinho:i.tipo_vinho||'',uva:i.uva||'',safra:+i.safra||null,volume_ml:+i.volume_ml||null,pais:i.pais||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:ehBon(i),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
 }
 function lerNotaXML(t){const n=lerXMLNFe(t);const notaBon=/bonifica|brinde/i.test(n.natureza||'');const d=new DOMParser().parseFromString(t,'application/xml');const em=tg(d,'emit'),ed=tg(em,'enderEmit');
   return {forn:{nome:n.emit.nome||'',cnpj:n.emit.doc||'',fantasia:tx(em,'xFant')||'',ie:tx(em,'IE')||'',endereco:ed?[tx(ed,'xLgr'),tx(ed,'nro'),tx(ed,'xBairro')].filter(Boolean).join(', '):'',cidade:tx(ed,'xMun')||'',uf:tx(ed,'UF')||'',cep:tx(ed,'CEP')||'',telefone:tx(ed,'fone')||''},
     numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:n.valor_total,obs:n.situacao!=='autorizada'&&n.situacao!=='desconhecida'?'Atenção: nota '+n.situacao+'.':'',origem:'XML',bonificacao:notaBon||(n.itens.length&&n.itens.every(i=>i.bonificacao)),
     itens:n.itens.map(i=>({codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.descricao||'',marca:'',categoria:'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:notaBon||i.bonificacao||(i.qtd>0&&!i.valor_total),qtd:i.qtd,custo:i.qtd?(i.valor_total-i.desconto+i.frete+i.seguro+i.outras+i.ipi+i.icms_st)/i.qtd:null}))};}
-function acharProdutoDaNota(i,cnpj){
-  const v=vincularItemAuto(i,cnpj);if(v.produto_id&&produto(v.produto_id))return v;
-  const p=(i.ean&&REF.produtos.find(p=>p.ean===i.ean))||(i.codigo&&REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===i.codigo.toUpperCase()&&norm(p.nome)===norm(i.nome)))||REF.produtos.find(p=>norm(p.nome)===norm(i.descricao)||norm(p.nome)===norm(i.nome));
+function acharProdutoDaNota(i,cnpj){const op=(window._rb&&window._rb.op)||'roca';const P=prodsOp(op);
+  const v=vincularItemAuto(i,cnpj);if(v.produto_id&&produto(v.produto_id)&&opProd(produto(v.produto_id))===op)return v;
+  const p=(i.ean&&P.find(p=>p.ean===i.ean))||(i.codigo&&P.find(p=>p.sku&&p.sku.toUpperCase()===i.codigo.toUpperCase()&&norm(p.nome)===norm(i.nome)))||P.find(p=>norm(p.nome)===norm(i.descricao)||norm(p.nome)===norm(i.nome));
   return p?{produto_id:p.id,fator:1}:null;}
 function rbCusto(c,fator){return podeCusto()&&c!=null?Math.round(c/fator*10000)/10000:null;}
 function custoMedioRb(i){const tot=i.qtd+(i.bonus||0);if(i.custo_unit==null||!(tot>0))return i.qtd>0?null:(tot>0?0:null);return Math.round(i.custo_unit*i.qtd/tot*10000)/10000;}
@@ -263,7 +269,7 @@ function incluirItemNota(i,pid,fator){fator=+fator||1;const bon=!!i.bonificacao;
     window._rb.itens.push({...base,produto_id:pid,qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?(produto(pid)?.custo_aquisicao??null):(c??produto(pid)?.custo_aquisicao)});return;}
   const unid=['UN','CX','PCT','KG','L','PAR','KIT'].includes(i.unidade)?i.unidade:'UN';
   const ex=window._rb.itens.find(x=>!x.produto_id&&((i.ean&&x.novo.ean===i.ean)||(x.codigo_forn&&x.codigo_forn===i.codigo)));if(ex){mesclarItemRb(ex,q,b,c);ex.recebido+=q+b;if(fonte)ex.bonusFonte=fonte;return;}
-  window._rb.itens.push({...base,produto_id:null,novo:{sku:(i.codigo||i.ean||'').toUpperCase().trim(),nome:i.nome,ean:i.ean||null,unidade:unid,ncm:i.ncm||null,marca:i.marca||null,categoria:i.categoria||null},qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?null:c});}
+  window._rb.itens.push({...base,produto_id:null,novo:{sku:(i.codigo||i.ean||'').toUpperCase().trim(),nome:i.nome,ean:i.ean||null,unidade:unid,ncm:i.ncm||null,marca:i.marca||null,categoria:i.categoria||null,...(window._rb.op==='adega'?{tipo_vinho:i.tipo_vinho||null,uva:i.uva||null,safra:i.safra||null,volume_ml:i.volume_ml||null,pais:i.pais||null,preco_venda:null}:{})},qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?null:c});}
 // espelho do pedido: separa pago × bonificado por item e ajusta o custo médio
 async function lerEspelhoPedido(f){
   const st=$('rb_epst');st.innerHTML='<span class="mut">Lendo o espelho do pedido (pode levar até 1 minuto)…</span>';

@@ -11,6 +11,8 @@ insert into fl_perfis(user_id,email,nome,papel,operacoes,pode_cancelar,ativo) va
 insert into fl_produtos(id,nome,sku,unidade,custo_aquisicao) values ('11111111-0000-0000-0000-000000000001','Fone Bluetooth X','FONE-X','UN',60);
 insert into fl_produtos(id,nome,sku,ean,unidade,preco_venda,tipo_vinho,safra) values ('22222222-0000-0000-0000-000000000001','Malbec Reserva 750ml','VIN-MAL','7891234567895','UN',80,'Tinto',2021),
   ('22222222-0000-0000-0000-000000000002','Rosé Provence 750ml','VIN-ROS',null,'UN',120,'Rosé',2023);
+-- estoques separados: os vinhos são da FL Adega
+update fl_produtos set operacao='adega' where tipo_vinho is not null or sku like 'VIN-%';
 insert into fl_mov(produto_id,local_id,tipo,qtd,origem,origem_ref) values
   ('22222222-0000-0000-0000-000000000001',(select id from fl_locais where nome='Loja Cuiabá'),'compra',10,'manual','ini-mal'),
   ('22222222-0000-0000-0000-000000000002',(select id from fl_locais where nome='Loja Cuiabá'),'compra',1,'manual','ini-ros');

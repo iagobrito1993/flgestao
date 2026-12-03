@@ -51,6 +51,11 @@ const FERRAMENTA = {
             nome_cadastro: { type: "string", description: "Nome limpo para o cadastro do produto: sem códigos internos, sem abreviações confusas, com marca, modelo, tamanho/voltagem/cor quando houver. Ex.: 'Fone de Ouvido Bluetooth X1 Preto'" },
             marca: { type: "string", description: "Marca do produto, se identificável" },
             categoria: { type: "string", description: "Categoria curta do produto (ex.: Eletrônicos, Ração, Vinho, Acessórios)" },
+            tipo_vinho: { type: "string", description: "Só para vinhos: Tinto, Branco, Rosé, Espumante, Fortificado, Sobremesa ou Laranja" },
+            uva: { type: "string", description: "Só para vinhos: uva(s), ex.: Malbec; Cabernet Sauvignon e Merlot" },
+            safra: { type: "number", description: "Só para vinhos: ano da safra, se aparecer" },
+            volume_ml: { type: "number", description: "Volume da garrafa em ml (750, 375, 1500…)" },
+            pais: { type: "string", description: "Só para vinhos: país de origem, se identificável" },
             ncm: { type: "string" },
             cfop: { type: "string" },
             unidade: { type: "string", description: "UN, CX, PCT, KG…" },
@@ -115,7 +120,7 @@ Números no formato brasileiro (1.234,56) devem virar número (1234.56). Quantid
 Não invente: se um campo não estiver legível, deixe vazio e explique em "observacoes".
 Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
 Marque bonificacao=true nos itens de bonificação: CFOP 5910/6910/5911/6911, natureza 'bonificação/brinde', item com valor zero, ou 'bonificação' na descrição/informações complementares. Se a nota inteira for de bonificação, marque nota_bonificacao=true.
-Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria (os produtos novos serão cadastrados com esses dados).
+Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria; se for vinho, preencha tipo, uva, safra, volume e país quando a descrição permitir (não invente) (os produtos novos serão cadastrados com esses dados).
 Responda apenas chamando a ferramenta registrar_nota.
 Em "observacoes", escreva em português, de forma objetiva, como um conferente; nunca mencione inteligência artificial, IA, modelo, assistente ou ferramenta.`;
 

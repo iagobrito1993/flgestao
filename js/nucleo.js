@@ -14,6 +14,7 @@ const AREAS=[
  ['inicio','Início',[],''],
  ['roca','Estoque, recebimentos e remessas',['roca','estoque','compras'],'Roca Imports'],
  ['pdv','Abrir PDV',['pdv','operacao'],'FL Adega'],
+ ['adega','Estoque de vinhos',['pdv','operacao','financeiro'],'FL Adega',p=>p.papel!=='financeiro'||OPS(p).includes('adega')],
  ['fechamento','Fechamento de caixa',['pdv','operacao','financeiro'],'FL Adega',p=>p.papel!=='financeiro'||OPS(p).includes('adega')],
  ['conc','Conciliação',['financeiro'],'Financeiro',p=>p.papel!=='financeiro'||OPS(p).length>0],
  ['usuarios','Usuários e permissões',['__'],'Administração'],
@@ -183,7 +184,7 @@ async function ir(a,extra){
   $('nav').innerHTML=areasDoPapel().filter(x=>!x[5]).map(([id,nome,,g])=>{const cab=g!==grupo?(grupo=g,g?`<div class="grupo">${esc(g)}</div>`:''):'';
     return cab+`<button class="${id===a?'on':''}" onclick="ir('${id}');$('lado').classList.remove('aberto')">${esc(nome)}</button>`;}).join('');
   const def=AREAS.find(x=>x[0]===a);
-  $('titulo').textContent=a==='pdv'?'FL Adega — PDV':a==='roca'?'Roca Imports':def[1];
+  $('titulo').textContent=a==='pdv'?'FL Adega — PDV':a==='adega'?'FL Adega — Estoque de vinhos':a==='roca'?'Roca Imports':def[1];
   if(!podeArea(def)){$('conteudo').innerHTML=bloqueado();return;}
   $('conteudo').innerHTML='<div class="vazio">Carregando…</div>';
   try{await TELAS[a](extra);}catch(e){console.error(e);$('conteudo').innerHTML=/Sem permissão/i.test(e&&e.message||'')?bloqueado():`<div class="aviso">Não foi possível carregar: ${esc(msgErro(e))}</div>`;}

@@ -34,6 +34,10 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - No recebimento: colunas Pago, Bonificado, Custo nota e Custo médio. Bonificação vem da própria NF (CFOP 5910/6910/5911/6911) ou do espelho do pedido (PDF/foto lido pela IA, função `fl-nf-ia` com `modo: "pedido"`), ou digitada.
 - Custo médio do item na compra = total pago ÷ (pago + bonificado); é esse custo que entra no estoque. O espelho fica guardado no Storage (`espelhos/`) e aparece na compra.
 
+## FL Adega com estoque separado (Parte 5 — `supabase/schema_adega_estoque.sql`, rodar depois de `schema_bonificacao.sql`)
+- Cada produto pertence a uma operação (`fl_produtos.operacao`: `roca` ou `adega`). Roca, PDV, recebimento e busca por código só enxergam os da própria operação; o banco recusa misturar (compra, troca de operação com estoque).
+- Menu FL Adega → Estoque de vinhos: saldo da loja, valor a custo/venda, margem, sem preço/estoque baixo; Receber vinhos (mesma leitura de nota, com dados do vinho e preço de venda); Novo vinho; Ajustar estoque/inventário (`fl_adega_ajuste`); Entradas; Fornecedores. Alterações: administrador; operador de PDV só consulta.
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
 - `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.
@@ -41,6 +45,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `tests/db_cenarios.sql` + `tests/concorrencia_pdv.sh` — cenários do roteiro direto no banco (base de teste local).
 - `tests/ui/receb_nf.test.js` — recebimento pela nota (XML, PDF/foto com leitura simulada, nota de bonificação, espelho do pedido, ficha do fornecedor, produtos novos, fator de caixa, permissões, erros). Roda dentro de `tests/ui/run.sh`.
 - `tests/ui/camera.test.js` — leitura do código de barras pela câmera no navegador (cadastro de produto da Roca, cadastro mestre e PDV), com câmera simulada.
+- `tests/ui/adega.test.js` — estoque separado da FL Adega (isolamento, entrada de vinhos, inventário, PDV, permissões).
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
 ## Fases
