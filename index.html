@@ -136,6 +136,8 @@ html.nativo input,html.nativo select,html.nativo textarea{font-size:16px}
 #scan .scan-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}#scan .scan-foto{background:#2f7d4f;color:#fff;border-radius:10px;padding:12px 20px;font-weight:600;font-size:15px;cursor:pointer}
 #scan .scan-st.scan-aviso{color:#ffd27a;max-width:520px;text-align:center;font-size:14px;line-height:1.4}
 .cam-btn{white-space:nowrap}
+.rl-txt{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#faf8f5;border:1px solid var(--line);border-radius:10px;padding:12px;margin:0}
+@media print{.lado,.topo,.filtros{display:none!important}.principal{margin:0!important}.secao{break-inside:avoid}}
 .pn-filtros{align-items:end}.pn-per{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}.pn-per .on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .pn-barras{display:flex;flex-direction:column;gap:8px}.pn-b{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;font-size:13px}
 .pn-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pn-bt{background:#f1eee9;border-radius:6px;height:12px;overflow:hidden}.pn-bt span{display:block;height:100%;border-radius:6px}
@@ -172,6 +174,7 @@ input[type=date],input[type=datetime-local],input[type=month]{min-width:0;max-wi
 <script src="js/operacoes.js"></script>
 <script src="js/adega.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/relatorio.js"></script>
 <script>iniciar();</script>
 </body>
 </html>

@@ -45,6 +45,9 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 ## Painel geral (Parte 8 — `supabase/schema_painel.sql`)
 - Menu Painel geral (Roca + Adega): `fl_painel(de, até)` devolve tudo agregado — estoque por local e maiores estoques da Roca, entradas, remessas, vendas de marketplace; garrafas, valor a custo/venda, vendas do PDV (hoje, período, por dia, forma de pagamento, mais vendidos, lucro bruto), estoque por tipo e alertas da Adega. Administrador e financeiro (cada operação só para quem tem acesso).
 
+## Relatório diário (Parte 9 — `supabase/schema_relatorio.sql`)
+- Menu Relatório diário: `fl_relatorio_dia(dia)` reúne vendas (PDV e marketplace, itens, formas, operadores, cancelamentos), entradas e recebimentos, movimentação e ajustes de estoque, remessas, cadastros novos, financeiro do dia e estoque no fim do dia. `relatorioTexto(dia)` gera o resumo em texto (copiar para WhatsApp / envio automático). Imprimir/PDF pela tela.
+
 ## Testes
 - `node tests/conc_logic.test.js` — leitura de arquivos, datas/valores BR, OFX, sugestões de conciliação e margem.
 - `tests/db_fornecedores.sql` — recebimento com fornecedor e produtos novos.
@@ -54,6 +57,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `tests/ui/camera.test.js` — leitura do código de barras pela câmera no navegador (cadastro de produto da Roca, cadastro mestre e PDV), com câmera simulada.
 - `tests/ui/adega.test.js` — estoque separado da FL Adega (isolamento, entrada de vinhos, inventário, PDV, permissões).
 - `tests/ui/painel.test.js` — painel geral.
+- `tests/ui/relatorio.test.js` — relatório diário.
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
 ## Fases
