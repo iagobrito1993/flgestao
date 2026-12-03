@@ -40,6 +40,7 @@ Endereço: https://flgestao.com.br (GitHub Pages) · Banco: Supabase (projeto da
 - `tests/db_bonificacao.sql` — compra com bonificação e custo médio.
 - `tests/db_cenarios.sql` + `tests/concorrencia_pdv.sh` — cenários do roteiro direto no banco (base de teste local).
 - `tests/ui/receb_nf.test.js` — recebimento pela nota (XML, PDF/foto com leitura simulada, nota de bonificação, espelho do pedido, ficha do fornecedor, produtos novos, fator de caixa, permissões, erros). Roda dentro de `tests/ui/run.sh`.
+- `tests/ui/camera.test.js` — leitura do código de barras pela câmera no navegador (cadastro de produto da Roca, cadastro mestre e PDV), com câmera simulada.
 - `tests/ui/run.sh` — testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local, com cliente Supabase simulado e RLS ativo.
 
 ## Fases

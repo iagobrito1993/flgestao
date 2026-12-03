@@ -79,11 +79,13 @@ async function rocaProdutos(ab){
 function modalProdutoRoca(p){
   const e=p||{};
   abrir(`<h2>${p?'Editar produto':'Novo produto'}</h2><div class="sub">Ao digitar um SKU que já existe, o cadastro dele é aberto (sem duplicar).</div>
-   <div class="c2"><div class="campo"><label>SKU *</label><input id="pr_sku" value="${esc(e.sku||'')}" ${p?'':'autofocus'}></div><div class="campo"><label>Código de barras</label><input id="pr_ean" value="${esc(e.ean||'')}" inputmode="numeric"></div></div>
+   <div class="c2"><div class="campo"><label>SKU *</label><input id="pr_sku" value="${esc(e.sku||'')}" ${p?'':'autofocus'}></div><div class="campo"><label>Código de barras</label><div class="pv-busca"><input id="pr_ean" value="${esc(e.ean||'')}" inputmode="numeric">${botaoCamera('pr_ean','Aponte a câmera para o código de barras do produto')}</div><div id="pr_ean_st" class="mut peq"></div></div></div>
    <div class="campo"><label>Descrição *</label><input id="pr_nome" value="${esc(e.nome||'')}"></div>
    <div class="c2"><div class="campo"><label>Unidade de medida</label><select id="pr_un">${['UN','CX','PCT','KG','L','PAR','KIT'].map(u=>`<option ${(e.unidade||'UN')===u?'selected':''}>${u}</option>`).join('')}</select></div>
    <div class="campo"><label>Custo de aquisição (R$)</label><input id="pr_custo" inputmode="decimal" value="${e.custo_aquisicao!=null?String(e.custo_aquisicao).replace('.',','):''}" ${podeCusto()?'':'disabled placeholder="Sem permissão para editar custo"'}></div></div>
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="pr_ok">Salvar</button></div>`);
+  $('pr_ean').onchange=()=>{const v=val('pr_ean').replace(/\s/g,'');const o=v&&REF.produtos.find(x=>x.ean===v&&(!p||x.id!==p.id));
+    $('pr_ean_st').innerHTML=o?`<span style="color:var(--red)">Já usado por: ${esc(o.nome)}</span>`:(v&&!eanValido(v)?'<span style="color:var(--amb)">Dígito verificador não confere — confira o número.</span>':'');};
   if(!p)$('pr_sku').onblur=()=>{const s=val('pr_sku').toUpperCase();const ex=REF.produtos.find(x=>x.sku&&x.sku.toUpperCase()===s);if(ex){toast('SKU já cadastrado: abrindo o cadastro.');modalProdutoRoca(ex);}};
   $('pr_ok').onclick=()=>rodar($('pr_ok'),async()=>{
     const d={sku:val('pr_sku').toUpperCase()||null,nome:val('pr_nome'),ean:val('pr_ean').replace(/\s/g,'')||null,unidade:val('pr_un')};
@@ -392,7 +394,7 @@ TELAS.pdv=async function(){
   PDV.loja=loja.id;PDV.prods=await rpc('fl_pdv_produtos',{p_local:loja.id});if(!PDV.chave)PDV.chave=novaChave();
   const podeDesc=master()||pf().pode_desconto;
   $('conteudo').innerHTML=`<div class="pdv"><div class="secao"><h2>Venda no balcão <small>${esc(loja.nome)} · operador ${esc(pf().nome||pf().email)}</small></h2>
-    <div class="campo"><label>Buscar vinho (nome, SKU ou código de barras) — Enter adiciona</label><div class="pv-busca"><input id="pv_b" autocomplete="off" placeholder="Bipe ou digite">${NATIVO?'<button id="pv_cam" type="button">Câmera</button>':''}</div></div>
+    <div class="campo"><label>Buscar vinho (nome, SKU ou código de barras) — Enter adiciona</label><div class="pv-busca"><input id="pv_b" autocomplete="off" placeholder="Bipe ou digite">${podeCamera()?'<button id="pv_cam" type="button">Câmera</button>':''}</div></div>
     <div id="pv_res"></div><div id="pv_itens"></div>
     <div class="c2" style="margin-top:10px"><div class="campo"><label>Desconto (R$)${podeDesc?'':' — sem permissão'}</label><input id="pv_desc" inputmode="decimal" value="0" ${podeDesc?'':'disabled'}></div>
      <div class="campo"><label>Cliente (opcional)</label><input id="pv_cli"></div></div>
@@ -407,7 +409,7 @@ TELAS.pdv=async function(){
     $('pv_res').innerHTML=r.length?`<div class="lista-res">${r.map(p=>`<button data-p="${p.produto_id}"><span>${esc(p.nome)} <small class="mut">${esc(p.sku||'')}${p.safra?' · '+p.safra:''}</small></span><span>${p.preco!=null?brl(+p.preco):'<span class="tag r">sem preço</span>'} · <b>${nf(+p.disponivel)}</b> em Cuiabá</span></button>`).join('')}</div>`:'<div class="mut peq">Nada encontrado.</div>';
     $('pv_res').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{addPDV(b.dataset.p);busca.value='';$('pv_res').innerHTML='';busca.focus();});};
   busca.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const r=achar(busca.value.trim());if(r.length){addPDV(r[0].produto_id);busca.value='';$('pv_res').innerHTML='';}};
-  if($('pv_cam'))$('pv_cam').onclick=async()=>{try{const cod=await lerCodigoBarras();if(!cod)return;const r=achar(cod);
+  if($('pv_cam'))$('pv_cam').onclick=async()=>{try{const cod=await lerCodigoBarras('Aponte a câmera para o código de barras do vinho');if(!cod)return;const r=achar(cod);
       if(r.length){addPDV(r[0].produto_id);vibrar('ok');busca.value='';$('pv_res').innerHTML='';}
       else{vibrar('erro');busca.value=cod;busca.oninput();$('pv_e').textContent=`Código ${cod} não encontrado entre os vinhos da loja.`;}}
     catch(e){const m=String(e&&e.message||e);if(!/cancel/i.test(m))$('pv_e').textContent='Não foi possível usar a câmera: '+m;}};
