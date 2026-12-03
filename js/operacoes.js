@@ -139,7 +139,13 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
      <input type="file" id="rb_ep" accept="application/pdf,image/*" class="oculto"><div id="rb_epst" class="peq" style="margin-top:6px"></div></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f" list="rb_f_dl" autocomplete="off"><datalist id="rb_f_dl"></datalist><div id="rb_fst" class="mut peq"></div></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
    <div id="rb_fc"></div>
-   <div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>${ADG?'Vinho':'Produto'}</label>${campoProduto('rb_p',ADG?'Vinho: SKU, nome ou código de barras':null,op)}</div></div>
+   ${ADG?`<select id="rb_l" class="oculto">${opcoes(locs,(locs[0]||{}).id,null)}</select>
+   <div class="drop" id="rb_man" style="padding:12px;margin-bottom:12px;text-align:left"><div style="text-align:center"><b>Lançamento manual</b> — vinho que chegou sem nota, ou para lançar à mão. Busque ou bipe o vinho; se ainda não existir, cadastre na hora.</div>
+     <div class="c3" style="margin-top:8px"><div class="campo" style="grid-column:span 2"><label>Vinho</label>${campoProduto('rb_p','Vinho: SKU, nome ou código de barras',op)}</div>
+      <div class="c2" style="gap:8px"><div class="campo"><label>Qtd (garrafas)</label><input id="rb_mq" value="1" inputmode="numeric"></div>${podeCusto()?'<div class="campo"><label>Custo unit. (R$)</label><input id="rb_mc" inputmode="decimal" placeholder="opcional"></div>':''}</div></div>
+     <div class="botoes" style="justify-content:center"><button type="button" id="rb_madd">Adicionar à entrada</button><button type="button" class="pri" id="rb_mnovo">+ Cadastrar vinho novo</button></div>
+     <div id="rb_nv"></div></div>`:
+   `<div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>Produto</label>${campoProduto('rb_p',null,op)}</div></div>`}
    <div id="rb_it"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button>${ADG?'':'<button onclick="modalProdutoRoca()">+ Cadastrar produto</button>'}<button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
   q(sb.from('fl_fornecedores').select('id,cnpj,nome,cidade,uf').order('nome')).then(l=>{window._rb.fornecedores=l;$('rb_f_dl').innerHTML=l.map(f=>`<option value="${esc(f.nome)}">${esc(f.cnpj||'')}</option>`).join('');statusFornecedor();}).catch(()=>{window._rb.fornecedores=null;});
   $('rb_f').oninput=statusFornecedor;$('rb_f').onchange=statusFornecedor;
@@ -159,9 +165,16 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
      ${podeCusto()&&R.itens.some(i=>i.bonus>0)?`<div class="mut peq" style="margin-top:6px">Total pago ${brl(soma(R.itens,i=>(i.custo_unit||0)*i.qtd))} · ${nfq(soma(R.itens,i=>i.qtd+(i.bonus||0)))} unidades (${nfq(soma(R.itens,i=>i.bonus||0))} bonificadas). O custo médio entra no estoque.</div>`:''}
      ${temNovo?`<div class="info" style="margin-top:6px">${R.itens.filter(i=>!i.produto_id).length} produto(s) novo(s) serão cadastrados com SKU, nome, código de barras e custo da nota quando você confirmar. Ajuste o SKU/nome se quiser.</div>`:''}`:'<div class="vazio">Adicione os produtos (busque pelo SKU ou bipe o código de barras).</div>';};
   window._rb_desenhar=desenhar;desenhar();
-  const add=()=>{const p=acharProduto(val('rb_p'),op);if(!p){if(val('rb_p'))toast(/^\d{8,14}$/.test(val('rb_p'))?'Código '+val('rb_p')+' não está cadastrado em nenhum produto. Leia a nota fiscal ou cadastre o produto com esse código.':'Produto não encontrado. Cadastre antes.',6000);return;}
+  const add=()=>{const p=acharProduto(val('rb_p'),op);
+    if(ADG){const t=val('rb_p').trim();if(!p){if(t)fichaVinhoRb(/^\d{8,14}$/.test(t)?{ean:t}:{nome:t});return;}
+      const qd=num(val('rb_mq'))||1,c=$('rb_mc')&&val('rb_mc')!==''?num(val('rb_mc')):null;const ex=window._rb.itens.find(i=>i.produto_id===p.id);
+      if(ex){mesclarItemRb(ex,qd,0,c);ex.recebido+=qd;}else window._rb.itens.push({produto_id:p.id,qtd:qd,bonus:0,recebido:qd,custo_unit:c??p.custo_aquisicao});
+      $('rb_p').value='';$('rb_mq').value='1';if($('rb_mc'))$('rb_mc').value='';toast(nfq(qd)+' × '+p.nome+' adicionado.');desenhar();$('rb_p').focus();return;}
+    if(!p){if(val('rb_p'))toast(/^\d{8,14}$/.test(val('rb_p'))?'Código '+val('rb_p')+' não está cadastrado em nenhum produto. Leia a nota fiscal ou cadastre o produto com esse código.':'Produto não encontrado. Cadastre antes.',6000);return;}
     if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,bonus:0,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
+  if(ADG){$('rb_madd').onclick=add;$('rb_mnovo').onclick=()=>fichaVinhoRb({nome:acharProduto(val('rb_p'),op)?'':val('rb_p').trim()});
+    $('rb_mq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};}
   const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
   dz.addEventListener('drop',ev=>{ev.preventDefault();lerNotasRecebimento([...ev.dataTransfer.files]);});
   $('rb_nf').onchange=e=>{lerNotasRecebimento([...e.target.files]);e.target.value='';};
@@ -223,6 +236,32 @@ function modalFornecedor(f){const e=f||{};const C=CAMPOS_FORN;
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="fo_ok">Salvar</button></div>`);
   $('fo_ok').onclick=()=>rodar($('fo_ok'),async()=>{const d=dadosFornecedor('fo_');
     if(f)await q(sb.from('fl_fornecedores').update(d).eq('id',f.id));else await q(sb.from('fl_fornecedores').insert(d));fechar();toast('Fornecedor salvo.');if(area==='adega'){abaAdega='fornecedores';ir('adega');}else{abaRoca='fornecedores';ir('roca');}});}
+// --- vinho novo cadastrado dentro do recebimento (fica na entrada; é gravado ao confirmar)
+function proximoSkuAdega(){const usados=new Set(REF.produtos.map(p=>(p.sku||'').toUpperCase()).concat((window._rb?.itens||[]).filter(i=>!i.produto_id).map(i=>(i.novo.sku||'').toUpperCase())));
+  let n=Math.max(0,...REF.produtos.map(p=>+((p.sku||'').match(/^FLA-(\d+)$/i)||[])[1]||0));let s;do{n++;s='FLA-'+String(n).padStart(3,'0');}while(usados.has(s));return s;}
+function fichaVinhoRb(pre){pre=pre||{};const pp=podePreco(),pc=podeCusto();
+  $('rb_nv').innerHTML=`<div class="secao" style="border:1px solid var(--pri);padding:12px;border-radius:10px;margin-top:10px;text-align:left"><h3 style="margin:0 0 6px;font-size:15px">Cadastrar vinho novo <small class="mut">entra nesta entrada e é cadastrado ao confirmar</small></h3>
+   <div class="c3"><div class="campo" style="grid-column:span 2"><label>Nome do vinho *</label><input id="nv_nome" value="${esc(pre.nome||'')}" placeholder="Ex.: Catena Malbec 750ml"></div><div class="campo"><label>SKU</label><input id="nv_sku" value="${esc(proximoSkuAdega())}"></div></div>
+   <div class="c3"><div class="campo"><label>Código de barras</label><div class="pv-busca"><input id="nv_ean" value="${esc(pre.ean||'')}" inputmode="numeric">${botaoCamera('nv_ean','Aponte a câmera para o código de barras da garrafa')}</div></div>
+    <div class="campo"><label>Tipo</label><select id="nv_tipo"><option value="">—</option>${['Tinto','Branco','Rosé','Espumante','Fortificado','Sobremesa','Laranja'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="campo"><label>Uva</label><input id="nv_uva"></div></div>
+   <div class="c3"><div class="campo"><label>Vinícola / marca</label><input id="nv_marca"></div><div class="campo"><label>País</label><input id="nv_pais"></div><div class="campo"><label>Região</label><input id="nv_reg"></div></div>
+   <div class="c3"><div class="campo"><label>Safra</label><input id="nv_safra" inputmode="numeric"></div><div class="campo"><label>Volume (ml)</label><input id="nv_vol" inputmode="numeric" value="750"></div>${pp?'<div class="campo"><label>Preço de venda (R$)</label><input id="nv_preco" inputmode="decimal"></div>':'<div></div>'}</div>
+   <div class="c3"><div class="campo"><label>Quantidade que chegou *</label><input id="nv_q" inputmode="numeric" value="${esc(val('rb_mq')||'1')}"></div>${pc?'<div class="campo"><label>Custo unitário (R$)</label><input id="nv_custo" inputmode="decimal"></div>':'<div></div>'}<div></div></div>
+   <div class="rodape" style="justify-content:flex-start"><button class="pri" id="nv_ok">Adicionar à entrada</button><button onclick="$('rb_nv').innerHTML=''">Fechar</button><span id="nv_er" style="color:var(--red)"></span></div></div>`;
+  $('nv_ok').onclick=()=>{try{
+    const n=(id,int)=>{if(!$(id)||val(id)==='')return null;const x=num(val(id));if(isNaN(x)||x<0)throw new Error('Valor inválido.');return int?Math.round(x):x;};
+    const nome=val('nv_nome').trim(),sku=val('nv_sku').toUpperCase().trim(),ean=val('nv_ean').replace(/\s/g,'')||null,q=n('nv_q');
+    if(!nome)throw new Error('Informe o nome do vinho.');if(!sku)throw new Error('Informe o SKU.');if(!(q>0))throw new Error('Informe a quantidade que chegou.');
+    const ex=REF.produtos.find(x=>(x.sku||'').toUpperCase()===sku);if(ex)throw new Error('SKU já usado por: '+ex.nome);
+    if((window._rb.itens||[]).some(i=>!i.produto_id&&(i.novo.sku||'').toUpperCase()===sku))throw new Error('SKU já usado por outro vinho novo desta entrada.');
+    if(ean){const o=prodsOp('adega').find(x=>x.ean===ean);if(o)throw new Error('Este código de barras já é do vinho: '+o.nome+'. Use a busca para adicioná-lo.');if((window._rb.itens||[]).some(i=>!i.produto_id&&i.novo.ean===ean))throw new Error('Este código de barras já está em outro vinho novo desta entrada.');if(!eanValido(ean))throw new Error('Código de barras com dígito verificador inválido.');}
+    const safra=n('nv_safra',1);if(safra&&(safra<1900||safra>new Date().getFullYear()+1))throw new Error('Safra inválida.');
+    const c=pc?n('nv_custo'):null;
+    window._rb.itens.push({produto_id:null,codigo_forn:null,descricao_forn:null,fator:1,qtd:q,bonus:0,recebido:q,custo_unit:c,
+      novo:{sku,nome,ean,unidade:'UN',ncm:null,marca:val('nv_marca').trim()||null,categoria:'Vinho',tipo_vinho:val('nv_tipo')||null,uva:val('nv_uva').trim()||null,safra,volume_ml:n('nv_vol',1),pais:val('nv_pais').trim()||null,regiao:val('nv_reg').trim()||null,preco_venda:pp?n('nv_preco'):null}});
+    $('rb_nv').innerHTML='';$('rb_p').value='';toast('Vinho novo adicionado à entrada.');window._rb_desenhar();}
+    catch(e){$('nv_er').textContent=e.message;}};
+  $('nv_nome').focus();}
 // --- leitura da nota fiscal no recebimento (XML direto; PDF/foto pela função fl-nf-ia)
 // nada na tela menciona a tecnologia de leitura
 function erroLeitura(t){t=String(t||'');if(/anthropic|claude|\bmodel\b|tokens?\b|api[_ ]?key|non-2xx|fetch/i.test(t))return 'Leitura indisponível no momento. Tente de novo em instantes.';return semIA(t);}

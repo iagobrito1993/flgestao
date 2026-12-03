@@ -119,6 +119,30 @@ await cen('8. Filtros: sem preço e estoque baixo; início mostra o resumo da Ad
   assert(/garrafas em estoque/.test(await p.innerText('#ini_adega')),'resumo no início');assert(!p.erros.length,'erros JS: '+p.erros.join('|'));await p.context().close();
 });
 
+await cen('9. Lançamento manual: vinho existente com quantidade e custo; código desconhecido abre o cadastro do vinho novo; tudo entra ao confirmar',async()=>{
+  const p=await abrir(b,'iagobrito@hotmail.com');await irAdega(p);await p.click('.barra-acoes >> text=Receber vinhos');await p.waitForSelector('#rb_man');
+  assert((await p.innerText('#rb_man')).includes('Lançamento manual'),'área manual');
+  await p.fill('#rb_f','IMPORTADORA DE VINHOS TESTE LTDA');await p.dispatchEvent('#rb_f','input');
+  await p.fill('#rb_mq','6');await p.fill('#rb_mc','50');await p.fill('#rb_p','CAT-MAL');await p.press('#rb_p','Enter');await p.waitForTimeout(300);
+  await p.fill('#rb_mq','2');await p.fill('#rb_p','CAT-MAL · Catena Malbec 750ml 2021');await p.dispatchEvent('#rb_p','change');await p.waitForTimeout(300);
+  let l=await p.$$eval('#rb_it tbody tr',t=>t.length);assert(l===1,'mesmo vinho soma na mesma linha');
+  let v=await p.$$eval('#rb_it tbody tr td.n input',x=>x.map(i=>i.value));assert(v[0]==='8'&&v[2]==='8','quantidade somada (6+2): '+v.join(','));
+  await p.fill('#rb_p','7891000000021');await p.press('#rb_p','Enter');await p.waitForSelector('#nv_nome');
+  assert(await p.inputValue('#nv_ean')==='7891000000021','código de barras já preenchido');assert(/^FLA-\d{3}$/.test(await p.inputValue('#nv_sku')),'SKU automático: '+await p.inputValue('#nv_sku'));
+  await p.click('#nv_ok');await p.waitForTimeout(200);assert(/Informe o nome/.test(await p.innerText('#nv_er')),'nome obrigatório');
+  await p.fill('#nv_nome','Trapiche Malbec 750ml');await p.selectOption('#nv_tipo','Tinto');await p.fill('#nv_uva','Malbec');await p.fill('#nv_pais','Argentina');await p.fill('#nv_safra','2023');
+  await p.fill('#nv_preco','69,90');await p.fill('#nv_q','12');await p.fill('#nv_custo','35');await p.click('#nv_ok');await p.waitForSelector('#nv_nome',{state:'detached'});
+  const t=await p.innerText('#rb_it');assert(t.includes('VINHO NOVO')&&t.includes('Tinto · Malbec · 2023'),'vinho novo na lista: '+t.slice(0,200));
+  await p.click('#rb_mnovo');await p.waitForSelector('#nv_nome');await p.fill('#nv_nome','Outro');await p.fill('#nv_ean','7891000000021');await p.click('#nv_ok');await p.waitForTimeout(200);
+  assert(/outro vinho novo desta entrada/.test(await p.innerText('#nv_er')),'código repetido na mesma entrada');await p.click('#rb_nv >> text=Fechar');
+  const sku=(await one(`select max(sku) s from fl_produtos where sku like 'FLA-%'`)).s;
+  const antes=await saldoLoja('CAT-MAL');await confirmar(p);
+  assert(await saldoLoja('CAT-MAL')===antes+8,'entrada manual do vinho existente');
+  const nv=await one(`select * from fl_produtos where ean='7891000000021'`);assert(nv&&nv.operacao==='adega'&&nv.nome==='Trapiche Malbec 750ml'&&+nv.preco_venda===69.9&&nv.safra===2023&&/^FLA-/.test(nv.sku),'vinho novo cadastrado: '+JSON.stringify(nv));
+  assert(await saldoLoja(nv.sku)===12,'12 garrafas do vinho novo');const cu=await one(`select c.custo_unit from fl_mov m join fl_mov_custo c on c.mov_id=m.id where m.produto_id=$1`,[nv.id]);perto(+cu.custo_unit,35,'custo do vinho novo');
+  await p.context().close();
+});
+
 console.log(`\n${ok} cenários da Adega OK, ${falhas.length} falha(s)`);falhas.forEach(f=>console.log(' - '+f));
 await b.close();await db.end();process.exit(falhas.length?1:0);
 })();
