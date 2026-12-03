@@ -40,9 +40,13 @@ await cen('Operador da Roca só vê a operação dele; link direto do extrato bl
 await cen('Entrada de 20 unidades em duas entregas (12 e 8)',async()=>{
   const p=await abrir(b,'roca@teste.com');
   await p.click('text=Receber mercadoria');await p.waitForSelector('#rb_f');
-  await p.fill('#rb_f','Fornecedor A');await p.fill('#rb_doc','NF 1001');await p.fill('#rb_d','2026-11-01');
+  await p.fill('#rb_f','Fornecedor A');await p.dispatchEvent('#rb_f','input');await p.fill('#rb_doc','NF 1001');await p.fill('#rb_d','2026-11-01');
+  // fornecedor sem cadastro: cadastra pela ficha
+  await p.click('#rb_fst >> text=Cadastrar fornecedor');await p.waitForSelector('#rf_nome');await p.fill('#rf_cnpj','12.345.678/0001-95');await p.click('#rf_ok');await p.waitForSelector('#rb_fst >> text=Fornecedor cadastrado');
   await p.fill('#rb_p','FONE-X · Fone Bluetooth X');await p.press('#rb_p','Enter');await p.waitForSelector('#rb_it table');
-  const ins=await p.$$('#rb_it input');await ins[0].fill('20');await ins[0].dispatchEvent('change');await ins[1].fill('12');await ins[1].dispatchEvent('change');
+  // colunas: Pago, Bonificado, Chegou agora (a tela redesenha a cada mudança)
+  let ins=await p.$$('#rb_it input');await ins[0].fill('20');await ins[0].dispatchEvent('change');
+  ins=await p.$$('#rb_it input');await ins[2].fill('12');await ins[2].dispatchEvent('change');
   // clique duplo em Confirmar
   await Promise.all([p.click('#rb_ok'),p.click('#rb_ok').catch(()=>{})]);await p.waitForSelector('td >> text=parcial');
   assert(await saldo('FONE-X','Cuiabá (Roca)')===12,'saldo após 1ª entrega');

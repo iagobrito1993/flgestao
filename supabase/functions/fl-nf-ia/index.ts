@@ -106,7 +106,8 @@ const PEDIDO = {
 const INSTRUCOES_PEDIDO = `Você lê espelhos de pedido de compra brasileiros (pedido do fornecedor/representante) para calcular o custo médio com bonificação.
 Para cada produto informe a quantidade paga e a quantidade bonificada. A bonificação pode aparecer como coluna própria ("bonif.", "brinde", "grátis", "bônus"),
 como linha separada do mesmo produto com valor zero ou marcada como bonificação, ou como regra ("compre 10 leve 12"). Junte numa linha só por produto quando for o mesmo código.
-Números no formato brasileiro (1.234,56) viram 1234.56. Não invente; dúvidas vão em "observacoes". Responda apenas chamando a ferramenta registrar_pedido.`;
+Números no formato brasileiro (1.234,56) viram 1234.56. Não invente; dúvidas vão em "observacoes". Responda apenas chamando a ferramenta registrar_pedido.
+Em "observacoes", escreva em português, de forma objetiva, como um conferente; nunca mencione inteligência artificial, IA, modelo, assistente ou ferramenta.`;
 
 const INSTRUCOES = `Você lê notas fiscais brasileiras (DANFE de NF-e, NFC-e, cupom ou pedido) para dar entrada de mercadoria no estoque.
 Leia TODOS os itens da tabela "Dados dos produtos/serviços", inclusive os que continuam em outras páginas, na ordem.
@@ -115,12 +116,13 @@ Não invente: se um campo não estiver legível, deixe vazio e explique em "obse
 Confira se a soma dos itens bate com o valor dos produtos; se não bater, avise em "observacoes".
 Marque bonificacao=true nos itens de bonificação: CFOP 5910/6910/5911/6911, natureza 'bonificação/brinde', item com valor zero, ou 'bonificação' na descrição/informações complementares. Se a nota inteira for de bonificação, marque nota_bonificacao=true.
 Para cada item, proponha também um nome limpo de cadastro, a marca e a categoria (os produtos novos serão cadastrados com esses dados).
-Responda apenas chamando a ferramenta registrar_nota.`;
+Responda apenas chamando a ferramenta registrar_nota.
+Em "observacoes", escreva em português, de forma objetiva, como um conferente; nunca mencione inteligência artificial, IA, modelo, assistente ou ferramenta.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    if (!KEY) return json({ erro: "Leitura por IA não configurada: falta o segredo ANTHROPIC_API_KEY no Supabase." }, 500);
+    if (!KEY) return json({ erro: "Leitura de notas não configurada no servidor." }, 500);
     const auth = req.headers.get("Authorization") ?? "";
     const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: ud } = await u.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
@@ -146,9 +148,9 @@ Deno.serve(async (req) => {
       }),
     });
     const d = await r.json();
-    if (!r.ok) return json({ erro: "IA indisponível: " + (d?.error?.message ?? r.status) }, 502);
+    if (!r.ok) return (console.error("leitura:", r.status, d?.error?.message), json({ erro: "Leitura indisponível no momento. Tente de novo em instantes." }, 502));
     const uso = (d.content ?? []).find((c: any) => c.type === "tool_use");
-    if (!uso) return json({ erro: "A IA não conseguiu ler o documento. Tente uma foto mais nítida ou o PDF." }, 422);
+    if (!uso) return json({ erro: "Não foi possível ler o documento. Tente uma foto mais nítida ou o PDF." }, 422);
     const n = uso.input;
     const dig = (s?: string) => (s ?? "").replace(/\D/g, "");
     if (ehPedido) {
@@ -162,6 +164,7 @@ Deno.serve(async (req) => {
     if (d.stop_reason === "max_tokens") n.observacoes = ((n.observacoes ?? "") + " A nota é muito longa: confira se todos os itens vieram.").trim();
     return json({ nota: n });
   } catch (e) {
-    return json({ erro: String((e as Error)?.message ?? e) }, 500);
+    console.error("leitura:", e);
+    return json({ erro: "Não foi possível ler o documento. Tente de novo." }, 500);
   }
 });

@@ -3,5 +3,7 @@ $P -c "drop database if exists t" && $P -c "create database t" && $P -d t -f /tm
 for i in 1 2; do
  $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema.sql 2>&1 | grep -v NOTICE | tail -3
  $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_operacoes.sql 2>&1 | grep -v NOTICE | tail -5
+ $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_fornecedores.sql 2>&1 | grep -v NOTICE | tail -5
+ $P -d t -v ON_ERROR_STOP=1 -f /home/claude/flgestao/supabase/schema_bonificacao.sql 2>&1 | grep -v NOTICE | tail -5
 done
 echo reset-ok

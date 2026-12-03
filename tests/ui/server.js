@@ -82,13 +82,15 @@ async function executar(c,q){
   if(q.op==='delete'){const w=where(q.filters,params);return (await c.query(`delete from ${id(t)}${w?' where '+w:''} returning *`,params)).rows;}
   throw new Error('op '+q.op);
 }
-const LOG=[];
+const LOG=[];const IA=[];const CHAMADAS_IA=[];
 http.createServer(async(req,res)=>{
   try{
     if(req.method==='POST'){
       let body='';for await(const ch of req)body+=ch;const q=JSON.parse(body||'{}');
       const c=await pool.connect();
       try{
+        if(req.url==='/__ia'){IA.push(...[].concat(q));res.end('{}');return;}
+        if(req.url.startsWith('/fn/')){CHAMADAS_IA.push({fn:req.url.slice(4),modo:q.modo||'nota',tipo:q.tipo,tam:(q.arquivo||'').length});const r=IA.shift()||{status:500,body:{erro:'sem resposta de IA preparada no teste'}};res.end(JSON.stringify(r));return;}
         if(req.url==='/auth/login'){const r=await c.query('select id,email from auth.users where lower(email)=lower($1)',[q.email]);res.end(JSON.stringify(r.rows[0]?{user:r.rows[0]}:{error:{message:'Invalid login credentials'}}));return;}
         if(req.url==='/auth/otp'){await c.query(`insert into auth.users(id,email,raw_user_meta_data) values (gen_random_uuid(),$1,'{}') on conflict do nothing`,[q.email]);res.end('{}');return;}
         await c.query('begin');await c.query('set local role authenticated');await c.query(`select set_config('test.uid',$1,true)`,[q.uid||'']);
@@ -101,6 +103,7 @@ http.createServer(async(req,res)=>{
       finally{c.release();}
       return;
     }
+    if(req.url==='/__ia_chamadas'){res.end(JSON.stringify(CHAMADAS_IA.splice(0)));return;}
     if(req.url==='/__log'){res.end(JSON.stringify(LOG.splice(0)));return;}
     let p=decodeURIComponent(req.url.split('?')[0]);if(p==='/')p='/index.html';
     if(p==='/fake-supabase.js')return res.end(fs.readFileSync(path.join(__dirname,'fake-supabase.js')));

@@ -126,9 +126,9 @@ function abrirCompra(c){
 function modalRecebimento(){
   const locs=locaisRoca().filter(l=>l.tipo!=='full');window._rb={chave:novaChave(),itens:[],forn:null};
   abrir(`<h2>Receber mercadoria</h2><div class="sub">Informe o que foi comprado e o que chegou agora. O que faltar fica pendente para a próxima entrega.</div>
-   <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal com IA</b> — arraste aqui o XML, o PDF ou a foto da DANFE (pode ser mais de uma: a nota de venda e a nota de bonificação), ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
+   <div class="drop" id="rb_dz" style="padding:14px;margin-bottom:12px"><b>Ler nota fiscal</b> — arraste aqui o XML, o PDF ou a foto da DANFE (pode ser mais de uma: a nota de venda e a nota de bonificação), ou <button class="lk" onclick="$('rb_nf').click()">escolha / fotografe</button>.<div class="mut peq">Fornecedor, documento e itens são preenchidos sozinhos. Se o fornecedor não tiver cadastro, a ficha dele abre preenchida para você conferir e salvar. Produtos sem cadastro são cadastrados ao confirmar.</div>
      <input type="file" id="rb_nf" accept=".xml,text/xml,application/pdf,image/*" multiple class="oculto"><div id="rb_nfst" class="peq" style="margin-top:6px"></div></div>
-   <div class="drop" id="rb_ez" style="padding:12px;margin-bottom:12px"><b>Espelho do pedido (bonificações)</b> — se a compra tem bonificação, anexe aqui o PDF ou a foto do espelho do pedido, ou <button class="lk" onclick="$('rb_ep').click()">escolha / fotografe</button>.<div class="mut peq">A IA separa a quantidade paga da bonificada e o sistema calcula o custo médio de cada item (total pago ÷ quantidade paga + bonificada). Também dá para digitar na coluna "Bonificado".</div>
+   <div class="drop" id="rb_ez" style="padding:12px;margin-bottom:12px"><b>Espelho do pedido (bonificações)</b> — se a compra tem bonificação, anexe aqui o PDF ou a foto do espelho do pedido, ou <button class="lk" onclick="$('rb_ep').click()">escolha / fotografe</button>.<div class="mut peq">O sistema separa a quantidade paga da bonificada e calcula o custo médio de cada item (total pago ÷ quantidade paga + bonificada). Também dá para digitar na coluna "Bonificado".</div>
      <input type="file" id="rb_ep" accept="application/pdf,image/*" class="oculto"><div id="rb_epst" class="peq" style="margin-top:6px"></div></div>
    <div class="c3"><div class="campo"><label>Fornecedor *</label><input id="rb_f" list="rb_f_dl" autocomplete="off"><datalist id="rb_f_dl"></datalist><div id="rb_fst" class="mut peq"></div></div><div class="campo"><label>Documento de origem</label><input id="rb_doc" placeholder="NF, pedido…"></div><div class="campo"><label>Data</label><input id="rb_d" type="date" value="${hojeISO()}"></div></div>
    <div id="rb_fc"></div>
@@ -215,7 +215,10 @@ function modalFornecedor(f){const e=f||{};const C=CAMPOS_FORN;
    <div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button><button class="pri" id="fo_ok">Salvar</button></div>`);
   $('fo_ok').onclick=()=>rodar($('fo_ok'),async()=>{const d=dadosFornecedor('fo_');
     if(f)await q(sb.from('fl_fornecedores').update(d).eq('id',f.id));else await q(sb.from('fl_fornecedores').insert(d));fechar();toast('Fornecedor salvo.');abaRoca='fornecedores';ir('roca');});}
-// --- leitura da nota fiscal no recebimento (XML direto; PDF/foto pela IA)
+// --- leitura da nota fiscal no recebimento (XML direto; PDF/foto pela função fl-nf-ia)
+// nada na tela menciona a tecnologia de leitura
+function erroLeitura(t){t=String(t||'');if(/anthropic|claude|\bmodel\b|tokens?\b|api[_ ]?key|non-2xx|fetch/i.test(t))return 'Leitura indisponível no momento. Tente de novo em instantes.';return semIA(t);}
+function semIA(t){const re=/\b(IA|I\.A\.|intelig[eê]ncia artificial)\b/i;return String(t||'').split(/(?<=[.!?;])\s+/).filter(f=>!re.test(f)).join(' ').trim();}
 function arquivoBase64(blob){return new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=er;r.readAsDataURL(blob);});}
 async function reduzirImagem(f){ // fotos de celular: no máx. 2200px, JPEG
   try{const bmp=await createImageBitmap(f);const s=Math.min(1,2200/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
@@ -227,14 +230,14 @@ async function lerNotaIA(f){
   else throw new Error('Envie o XML, o PDF ou uma foto da nota.');
   if(blob.size>20e6)throw new Error('Arquivo maior que 20 MB.');
   const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo}});
-  if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
+  if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(erroLeitura(m));}
   if(data.erro)throw new Error(data.erro);
   const n=data.nota;const notaBon=!!n.nota_bonificacao||/bonifica|brinde/i.test(n.natureza||'');const ehBon=i=>notaBon||!!i.bonificacao||['5910','6910','5911','6911'].includes(String(i.cfop||''))||(+i.qtd>0&&!(+i.valor_total)&&!(+i.valor_unit));const soma2=soma(n.itens.filter(i=>!ehBon(i)),i=>+i.valor_total||0)||1;
   // frete/outras/ST do cabeçalho são rateados; desconto e IPI do cabeçalho só se não vierem por item
   const extra=(+n.frete||0)+(+n.outras||0)+(+n.icms_st||0)-(soma(n.itens,i=>+i.desconto||0)?0:(+n.desconto||0))+(soma(n.itens,i=>+i.ipi||0)?0:(+n.ipi||0));
   if(/^\d+$/.test(n.numero||''))n.numero=String(+n.numero);
   return {forn:{nome:n.fornecedor||'',cnpj:n.cnpj_fornecedor||'',fantasia:n.fornecedor_fantasia||'',ie:n.fornecedor_ie||'',endereco:n.fornecedor_endereco||'',cidade:n.fornecedor_cidade||'',uf:n.fornecedor_uf||'',cep:n.fornecedor_cep||'',telefone:n.fornecedor_telefone||''},
-    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:n.observacoes||'',origem:'IA',bonificacao:notaBon||(n.itens.length&&n.itens.every(ehBon)),
+    numero:n.numero||'',serie:n.serie||'',chave:n.chave||'',emissao:n.emissao||'',total:+n.valor_total||0,obs:semIA(n.observacoes||''),origem:tipo==='application/pdf'?'PDF':'foto',bonificacao:notaBon||(n.itens.length&&n.itens.every(ehBon)),
     itens:n.itens.map(i=>{const vt=+i.valor_total||(+i.qtd*+i.valor_unit)||0;const q=+i.qtd||0;
       return {codigo:i.codigo||'',ean:i.ean||'',descricao:i.descricao||'',nome:i.nome_cadastro||i.descricao||'',marca:i.marca||'',categoria:i.categoria||'',ncm:i.ncm||'',unidade:(i.unidade||'UN').toUpperCase(),bonificacao:ehBon(i),qtd:q,custo:q?(vt-(+i.desconto||0)+(+i.ipi||0)+extra*vt/soma2)/q:null};})};
 }
@@ -261,11 +264,11 @@ function incluirItemNota(i,pid,fator){fator=+fator||1;const bon=!!i.bonificacao;
   window._rb.itens.push({...base,produto_id:null,novo:{sku:(i.codigo||i.ean||'').toUpperCase().trim(),nome:i.nome,ean:i.ean||null,unidade:unid,ncm:i.ncm||null,marca:i.marca||null,categoria:i.categoria||null},qtd:q,bonus:b,bonusFonte:fonte,recebido:q+b,custo_unit:bon?null:c});}
 // espelho do pedido: separa pago × bonificado por item e ajusta o custo médio
 async function lerEspelhoPedido(f){
-  const st=$('rb_epst');st.innerHTML='<span class="mut">Lendo o espelho do pedido com IA (pode levar até 1 minuto)…</span>';
+  const st=$('rb_epst');st.innerHTML='<span class="mut">Lendo o espelho do pedido (pode levar até 1 minuto)…</span>';
   try{let blob=f,tipo=f.type;
     if(tipo==='application/pdf'||/\.pdf$/i.test(f.name))tipo='application/pdf';else if(/^image\//.test(tipo)){blob=await reduzirImagem(f);tipo=blob.type||'image/jpeg';}else throw new Error('Envie o PDF ou uma foto do espelho do pedido.');
     const {data,error}=await sb.functions.invoke('fl-nf-ia',{body:{arquivo:await arquivoBase64(blob),tipo,modo:'pedido'}});
-    if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(m);}
+    if(error){let m=error.message;try{const j=await error.context.json();if(j.erro)m=j.erro;}catch{}throw new Error(erroLeitura(m));}
     if(data.erro)throw new Error(data.erro);if(!data.pedido)throw new Error('A função de leitura precisa ser atualizada no Supabase.');
     const P=data.pedido;const R=window._rb;R.pedido=P;R.espelhoArquivo=f;
     if(!val('rb_f')&&P.fornecedor){$('rb_f').value=P.fornecedor;if(!R.forn)R.forn={nome:P.fornecedor,cnpj:P.cnpj_fornecedor||''};statusFornecedor();}
@@ -283,14 +286,14 @@ async function lerEspelhoPedido(f){
     st.innerHTML=`<span class="tag v">Espelho lido</span> ${P.numero_pedido?'pedido '+esc(P.numero_pedido)+' · ':''}${P.itens.length} itens · ${nfq(totB)} unidades bonificadas · ${ok} conferidos com a nota`+
       (difs.length?`<div class="aviso" style="margin-top:6px">Quantidade paga diferente da nota: ${difs.map(esc).join('; ')}</div>`:'')+
       (faltam.length?`<div class="aviso" style="margin-top:6px">Itens do pedido que não estão na lista (leia a nota primeiro ou inclua o produto): ${faltam.map(esc).join('; ')}</div>`:'')+
-      (P.observacoes?`<div class="aviso" style="margin-top:6px">${esc(P.observacoes)}</div>`:'');
+      (P.observacoes?`<div class="aviso" style="margin-top:6px">${esc(semIA(P.observacoes))}</div>`:'');
     window._rb_desenhar();
   }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
 }
 async function lerNotasRecebimento(fs){for(const f of fs)await lerNotaRecebimento(f);}
 async function lerNotaRecebimento(f){
   const R=window._rb;R.notas=R.notas||[];const st=$('rb_nfst');
-  const linha=document.createElement('div');linha.style.marginTop='4px';linha.innerHTML='<span class="mut">Lendo '+esc(f.name)+(/xml/i.test(f.type+f.name)?'':' com IA (pode levar até 1 minuto)')+'…</span>';
+  const linha=document.createElement('div');linha.style.marginTop='4px';linha.innerHTML='<span class="mut">Lendo '+esc(f.name)+(/xml/i.test(f.type+f.name)?'':' (pode levar até 1 minuto)')+'…</span>';
   if(!R.notas.length)st.innerHTML='';st.appendChild(linha);
   try{
     const n=/\.xml$/i.test(f.name)||/xml/.test(f.type)?lerNotaXML(await f.text()):await lerNotaIA(f);
@@ -304,10 +307,10 @@ async function lerNotaRecebimento(f){
     R.nota=R.notas[0];
     let auto=0,novos=0,bon=0;for(const i of n.itens){if(i.bonificacao)bon++;const v=acharProdutoDaNota(i,n.forn.cnpj);if(v){incluirItemNota(i,v.produto_id,v.fator);auto++;}else{incluirItemNota(i,null,1);novos++;}}
     let dup=[];if(n.numero)try{dup=await q(sb.from('fl_compras').select('id,data,documento').ilike('documento','%'+doc+'%').ilike('fornecedor',n.forn.nome||'%'));}catch{}
-    linha.innerHTML=`<span class="tag v">Lida por ${n.origem}</span> ${n.bonificacao?'<span class="tag b">nota de bonificação</span> ':''}${esc(doc)} · ${esc(n.forn.nome||'')} ${n.forn.cnpj?'('+esc(n.forn.cnpj)+')':''} · ${n.itens.length} itens (${auto} já cadastrados, ${novos} novos${bon&&!n.bonificacao?', '+bon+' bonificados':''})${n.total?' · total '+brl(n.total):''}`+
+    linha.innerHTML=`<span class="tag v">Nota lida (${n.origem})</span> ${n.bonificacao?'<span class="tag b">nota de bonificação</span> ':''}${esc(doc)} · ${esc(n.forn.nome||'')} ${n.forn.cnpj?'('+esc(n.forn.cnpj)+')':''} · ${n.itens.length} itens (${auto} já cadastrados, ${novos} novos${bon&&!n.bonificacao?', '+bon+' bonificados':''})${n.total?' · total '+brl(n.total):''}`+
       (n.emissao?' · emissão '+fd(n.emissao):'')+(dup.length?`<div class="aviso" style="margin-top:6px">Já existe entrada com ${esc(doc)} deste fornecedor (compra ${dup.map(d=>d.id).join(', ')}). Confira para não lançar duas vezes.</div>`:'')+
       (n.bonificacao?'<div class="mut peq">Itens desta nota entram na coluna "Bonificado", sem custo: diluem o custo médio dos itens pagos.</div>':'')+
-      (n.obs?`<div class="aviso" style="margin-top:6px">${esc(n.obs)}</div>`:'')+(n.origem==='IA'?'<div class="mut peq" style="margin-top:4px">Leitura por IA: confira quantidades e custos com a nota antes de confirmar.</div>':'');
+      (n.obs?`<div class="aviso" style="margin-top:6px">${esc(n.obs)}</div>`:'')+(n.origem!=='XML'?'<div class="mut peq" style="margin-top:4px">Confira quantidades e custos com a nota antes de confirmar.</div>':'');
     statusFornecedor();if(R.fornecedores&&!fornecedorDoRecebimento()&&!$('rf_nome'))fichaFornecedorRb();window._rb_desenhar();
   }catch(e){linha.innerHTML=`<span style="color:var(--red)">Não foi possível ler ${esc(f.name)}: ${esc(msgErro(e))}</span>`;}
 }

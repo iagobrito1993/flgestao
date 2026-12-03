@@ -39,6 +39,8 @@ begin
   -- SKU duplicado bloqueado
   begin insert into fl_produtos(nome,sku) values ('Duplicado','Fone-X'); raise exception 'FALHA: SKU duplicado';
   exception when unique_violation then null; end;
+  -- fornecedor precisa estar cadastrado (Parte 3)
+  insert into fl_fornecedores(nome) values ('Fornecedor A');
   cid:=fl_compra_criar(jsonb_build_object('fornecedor','Fornecedor A','documento','NF 1001','data','2026-11-01','local_id',loc,'chave','compra-teste-1',
        'itens',jsonb_build_array(jsonb_build_object('produto_id','11111111-0000-0000-0000-000000000001','qtd',20,'recebido',12))));
   -- clique repetido na criação não duplica
