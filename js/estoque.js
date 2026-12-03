@@ -70,8 +70,8 @@ function sugerir(x){
   }
   return null;
 }
-function buscaProdutoHTML(id,ph){return `<input id="${id}" list="${id}_dl" placeholder="${ph||'Digite para buscar o produto…'}"><datalist id="${id}_dl">${REF.produtos.filter(p=>p.ativo).map(p=>`<option value="${esc(p.nome)}${p.ean?' · '+esc(p.ean):''}">`).join('')}</datalist>`;}
-function lerProduto(id){const t=norm(val(id).split(' · ')[0]);return REF.produtos.find(p=>norm(p.nome)===t);}
+function buscaProdutoHTML(id,ph){return `<div class="pv-busca"><input id="${id}" list="${id}_dl" placeholder="${ph||'Digite para buscar o produto…'}">${botaoCamera(id,'Aponte a câmera para o código de barras do produto')}</div><datalist id="${id}_dl">${REF.produtos.filter(p=>p.ativo).map(p=>`<option value="${esc(p.nome)}${p.ean?' · '+esc(p.ean):''}">`).join('')}</datalist>`;}
+function lerProduto(id){const v=val(id).trim();const t=norm(v.split(' · ')[0]);return REF.produtos.find(p=>norm(p.nome)===t)||(/^\d{8,14}$/.test(v)&&REF.produtos.find(p=>p.ean===v))||REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===v.toUpperCase());}
 function modalVincular(x){
   const sug=x.sug||sugerir(x);
   const parecidos=REF.produtos.filter(p=>{const a=norm(p.nome).split(/\s+/).filter(w=>w.length>3),b=norm(x.descricao||'');return a.length&&a.filter(w=>b.includes(w)).length>=Math.min(2,a.length);}).slice(0,6);

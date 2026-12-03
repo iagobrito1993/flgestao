@@ -98,7 +98,7 @@ function modalProdutoRoca(p){
     fechar();toast('Produto salvo.');if(area==='roca')ir('roca');});
 }
 // seletor de produto por SKU / descrição / código de barras
-function campoProduto(id,ph){return `<input id="${id}" list="${id}_dl" placeholder="${ph||'SKU, descrição ou código de barras'}" autocomplete="off"><datalist id="${id}_dl">${REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')}</datalist>`;}
+function campoProduto(id,ph){return `<div class="pv-busca"><input id="${id}" list="${id}_dl" placeholder="${ph||'SKU, descrição ou código de barras'}" autocomplete="off">${botaoCamera(id,'Aponte a câmera para o código de barras do produto')}</div><datalist id="${id}_dl">${REF.produtos.filter(p=>p.ativo).slice(0,5000).map(p=>`<option value="${esc((p.sku?p.sku+' · ':'')+p.nome)}">`).join('')}</datalist>`;}
 function acharProduto(txt){const t=String(txt||'').trim();if(!t)return null;const tu=t.toUpperCase();const sku=tu.split(' · ')[0];
   return REF.produtos.find(p=>p.sku&&p.sku.toUpperCase()===sku)||REF.produtos.find(p=>p.ean&&p.ean===t.replace(/\D/g,''))||REF.produtos.find(p=>norm((p.sku?p.sku+' · ':'')+p.nome)===norm(t))||REF.produtos.find(p=>norm(p.nome)===norm(t));}
 // --- recebimentos
@@ -153,7 +153,7 @@ function modalRecebimento(){
      ${podeCusto()&&R.itens.some(i=>i.bonus>0)?`<div class="mut peq" style="margin-top:6px">Total pago ${brl(soma(R.itens,i=>(i.custo_unit||0)*i.qtd))} · ${nfq(soma(R.itens,i=>i.qtd+(i.bonus||0)))} unidades (${nfq(soma(R.itens,i=>i.bonus||0))} bonificadas). O custo médio entra no estoque.</div>`:''}
      ${temNovo?`<div class="info" style="margin-top:6px">${R.itens.filter(i=>!i.produto_id).length} produto(s) novo(s) serão cadastrados com SKU, nome, código de barras e custo da nota quando você confirmar. Ajuste o SKU/nome se quiser.</div>`:''}`:'<div class="vazio">Adicione os produtos (busque pelo SKU ou bipe o código de barras).</div>';};
   window._rb_desenhar=desenhar;desenhar();
-  const add=()=>{const p=acharProduto(val('rb_p'));if(!p){if(val('rb_p'))toast('Produto não encontrado. Cadastre antes.');return;}
+  const add=()=>{const p=acharProduto(val('rb_p'));if(!p){if(val('rb_p'))toast(/^\d{8,14}$/.test(val('rb_p'))?'Código '+val('rb_p')+' não está cadastrado em nenhum produto. Leia a nota fiscal ou cadastre o produto com esse código.':'Produto não encontrado. Cadastre antes.',6000);return;}
     if(!window._rb.itens.find(i=>i.produto_id===p.id))window._rb.itens.push({produto_id:p.id,qtd:1,bonus:0,recebido:1,custo_unit:p.custo_aquisicao});$('rb_p').value='';desenhar();};
   $('rb_p').onchange=add;$('rb_p').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
   const dz=$('rb_dz');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on');}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('on')));
