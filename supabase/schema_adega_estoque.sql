@@ -196,6 +196,9 @@ begin
       on conflict (origem,escopo,codigo) do update set produto_id=excluded.produto_id,fator=excluded.fator,status='confirmado',confirmado_por=auth.uid(),confirmado_em=now();
     end if;
   end loop;
+  -- o mesmo produto em duas linhas vira um item só: junta o que chegou dele (evita lançar duas vezes)
+  select coalesce(jsonb_agg(jsonb_build_object('item_id',t.k,'qtd',t.s)),'[]'::jsonb) into rec
+  from (select (e->>'item_id')::bigint k,sum((e->>'qtd')::numeric) s from jsonb_array_elements(rec) e group by 1) t;
   if jsonb_array_length(rec)>0 then
     perform fl_compra_receber(cid,rec,coalesce((p->>'data')::date,current_date),nullif(p->>'documento',''),case when p->>'chave' is not null then (p->>'chave')||':1' end);
   end if;
