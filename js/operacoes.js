@@ -146,7 +146,7 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
      <div class="botoes" style="justify-content:center"><button type="button" id="rb_madd">Adicionar à entrada</button><button type="button" class="pri" id="rb_mnovo">+ Cadastrar vinho novo</button></div>
      <div id="rb_nv"></div></div>`:
    `<div class="c2"><div class="campo"><label>Local de entrada</label><select id="rb_l">${opcoes(locs,(locs[0]||{}).id,null)}</select></div><div class="campo"><label>Produto</label>${campoProduto('rb_p',null,op)}</div></div>`}
-   <div id="rb_it"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button>${ADG?'':'<button onclick="modalProdutoRoca()">+ Cadastrar produto</button>'}<button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
+   <div id="rb_it"></div><div id="rb_perg"></div><div class="erro"></div><div class="rodape"><button onclick="fechar()">Cancelar</button>${ADG?'':'<button onclick="modalProdutoRoca()">+ Cadastrar produto</button>'}<button class="pri" id="rb_ok">Confirmar entrada</button></div>`,true);
   q(sb.from('fl_fornecedores').select('id,cnpj,nome,cidade,uf').order('nome')).then(l=>{window._rb.fornecedores=l;$('rb_f_dl').innerHTML=l.map(f=>`<option value="${esc(f.nome)}">${esc(f.cnpj||'')}</option>`).join('');statusFornecedor();}).catch(()=>{window._rb.fornecedores=null;});
   $('rb_f').oninput=statusFornecedor;$('rb_f').onchange=statusFornecedor;
   const desenhar=()=>{const R=window._rb;const temNovo=R.itens.some(i=>!i.produto_id);
@@ -164,7 +164,7 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
      <td><button class="lk sm" onclick="_rb.itens.splice(${k},1);_rb_desenhar()">remover</button></td></tr>`).join('')}</tbody></table>
      ${podeCusto()&&R.itens.some(i=>i.bonus>0)?`<div class="mut peq" style="margin-top:6px">Total pago ${brl(soma(R.itens,i=>(i.custo_unit||0)*i.qtd))} · ${nfq(soma(R.itens,i=>i.qtd+(i.bonus||0)))} unidades (${nfq(soma(R.itens,i=>i.bonus||0))} bonificadas). O custo médio entra no estoque.</div>`:''}
      ${temNovo?`<div class="info" style="margin-top:6px">${R.itens.filter(i=>!i.produto_id).length} produto(s) novo(s) serão cadastrados com SKU, nome, código de barras e custo da nota quando você confirmar. Ajuste o SKU/nome se quiser.</div>`:''}`:'<div class="vazio">Adicione os produtos (busque pelo SKU ou bipe o código de barras).</div>';};
-  window._rb_desenhar=desenhar;desenhar();
+  window._rb_desenhar=()=>{desenhar();perguntasRb();};window._rb_desenhar();
   const add=()=>{const p=acharProduto(val('rb_p'),op);
     if(ADG){const t=val('rb_p').trim();if(!p){if(t)fichaVinhoRb(/^\d{8,14}$/.test(t)?{ean:t}:{nome:t});return;}
       const qd=num(val('rb_mq'))||1,c=$('rb_mc')&&val('rb_mc')!==''?num(val('rb_mc')):null;const ex=window._rb.itens.find(i=>i.produto_id===p.id);
@@ -187,13 +187,15 @@ function modalRecebimento(op){op=op==='adega'?'adega':'roca';const ADG=op==='ade
       if(!i.produto_id&&!(i.novo.nome||'').trim())throw new Error('Produto novo sem nome.');}
     if(!window._rb.fornecedores)throw new Error('Cadastro de fornecedores indisponível: rode o script de atualização no Supabase.');
     let fo=fornecedorDoRecebimento();if(!fo){await recarregarFornecedoresRb();fo=fornecedorDoRecebimento();}if(!fo){fichaFornecedorRb();throw new Error('Cadastre o fornecedor (ficha acima) antes de confirmar a entrada.');}
+    validarPerguntasRb();
     let esp=null;const ef=window._rb.espelhoArquivo;if(ef){esp=`espelhos/${crypto.randomUUID()}-${ef.name.replace(/[^\w.-]/g,'_')}`;const {error}=await sb.storage.from('fl-docs').upload(esp,ef);if(error)throw new Error('Não foi possível guardar o espelho: '+error.message);}
     const id=await rpc('fl_compra_criar',{p:{fornecedor:fo.nome,fornecedor_id:fo.id,fornecedor_dados:{cnpj:fo.cnpj||''},espelho_path:esp,pedido:window._rb.pedido?.numero_pedido||null,documento:val('rb_doc'),data:val('rb_d'),local_id:+val('rb_l'),chave:window._rb.chave,
       itens:it.map(i=>({produto_id:i.produto_id||null,novo:i.produto_id?undefined:i.novo,qtd:i.qtd+(i.bonus||0),bonificado:i.bonus||0,recebido:i.recebido,custo_nota:i.custo_unit,custo_unit:custoMedioRb(i),codigo_forn:i.codigo_forn||null,descricao_forn:i.descricao_forn||null,fator:i.fator||1}))}});
     const novos=it.filter(i=>!i.produto_id).length;
+    const nNotas=(await registrarNotasRb(id,window._rb)).length;
     for(const i of it.filter(i=>!i.produto_id&&i._foto)){try{const pr=(await q(sb.from('fl_produtos').select('*').ilike('sku',i.novo.sku).limit(1)))[0];if(pr)await enviarFotoProduto(i._foto,pr);}catch(e){toast('Entrada registrada, mas a foto de '+i.novo.nome+' não foi enviada: '+msgErro(e),7000);}}
     try{REF.produtos=await tudo(()=>sb.from('fl_produtos').select('*').order('nome'));REF.codigos=await tudo(()=>sb.from('fl_codigos').select('*'));}catch{}
-    fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+'.',5000);if(ADG){abaAdega='recebimentos';ir('adega');}else{abaRoca='recebimentos';ir('roca');}});
+    fechar();toast('Entrada registrada (compra '+id+')'+(novos?' · '+novos+' produto(s) cadastrado(s)':'')+(nNotas?' · nota fiscal salva em Notas fiscais de entrada':'')+'.',6000);if(ADG){abaAdega='recebimentos';ir('adega');}else{abaRoca='recebimentos';ir('roca');}});
 }
 const CAMPOS_FORN=[['nome','Razão social *'],['fantasia','Nome fantasia'],['cnpj','CNPJ/CPF'],['ie','Inscrição estadual'],['endereco','Endereço'],['cidade','Cidade'],['uf','UF'],['cep','CEP'],['telefone','Telefone'],['email','E-mail'],['obs','Observações']];
 function dadosFornecedor(pref){const d={};CAMPOS_FORN.forEach(([k])=>d[k]=(val(pref+k)||'').trim()||null);if(!d.nome)throw new Error('Informe a razão social do fornecedor.');
@@ -348,6 +350,45 @@ async function lerEspelhoPedido(f){
     window._rb_desenhar();
   }catch(e){st.innerHTML=`<span style="color:var(--red)">Não foi possível ler: ${esc(msgErro(e))}</span>`;}
 }
+// perguntas obrigatórias antes de confirmar: folhas da nota e bonificação
+function perguntasRb(){const R=window._rb;if(!R||!$('rb_perg'))return;const ns=R.notas||[];const img=ns.filter(n=>n.origem!=='XML');
+  const temBon=R.itens.some(i=>(i.bonus||0)>0);const radio=(nm,v,t,sel)=>`<label style="margin-right:14px;white-space:nowrap"><input type="radio" name="${nm}" value="${v}" ${sel===v?'checked':''} onchange="_rb.${nm==='rb_q1'?'folhasRespondido':'bonifRespondido'}=this.value;perguntasRb()"> ${t}</label>`;
+  if(!R.itens.length&&!ns.length){$('rb_perg').innerHTML='';return;}
+  $('rb_perg').innerHTML=`<div class="secao" style="border:1px solid var(--amb);padding:10px 12px;border-radius:10px;margin:10px 0">
+   ${img.length?`<div style="margin-bottom:8px"><b>A nota fiscal tem mais de uma folha?</b> ${img.map(n=>`<span class="mut peq">NF ${esc(n.numero||'?')}: ${n.folhas||1} folha(s) lida(s)</span>`).join(' · ')}<div style="margin-top:4px">${radio('rb_q1','uma','Não, só uma folha',R.folhasRespondido)}${radio('rb_q1','todas','Sim, e todas as folhas já foram lidas',R.folhasRespondido)}${radio('rb_q1','falta','Sim, falta ler folha',R.folhasRespondido)}</div>
+     ${R.folhasRespondido==='falta'?'<div class="aviso" style="margin-top:6px">Fotografe ou anexe as outras folhas em "Ler nota fiscal": os itens são juntados na mesma nota.</div>':''}</div>`:''}
+   <div><b>A compra teve bonificação?</b><div style="margin-top:4px">${radio('rb_q2','nao','Não teve bonificação',R.bonifRespondido)}${radio('rb_q2','sim','Sim, teve bonificação',R.bonifRespondido)}</div>
+     ${R.bonifRespondido==='sim'&&!temBon?'<div class="aviso" style="margin-top:6px">Leia a nota de bonificação ou o espelho do pedido, ou digite a quantidade na coluna "Bonificado" de cada item.</div>':''}
+     ${R.bonifRespondido==='nao'&&temBon?'<div class="aviso" style="margin-top:6px">Há itens com quantidade bonificada na lista. Se a compra teve bonificação, marque "Sim".</div>':''}</div></div>`;}
+function validarPerguntasRb(){const R=window._rb;const img=(R.notas||[]).filter(n=>n.origem!=='XML');const temBon=R.itens.some(i=>(i.bonus||0)>0);
+  if(img.length&&!R.folhasRespondido)throw new Error('Responda se a nota fiscal tem mais de uma folha (abaixo da lista de produtos).');
+  if(R.folhasRespondido==='falta')throw new Error('Falta ler folha da nota: anexe as outras folhas antes de confirmar.');
+  if(!R.bonifRespondido)throw new Error('Responda se a compra teve bonificação (abaixo da lista de produtos).');
+  if(R.bonifRespondido==='sim'&&!temBon)throw new Error('Você marcou que a compra teve bonificação, mas nenhum item tem quantidade bonificada: leia a nota de bonificação/espelho do pedido ou preencha a coluna "Bonificado".');
+  if(R.bonifRespondido==='nao'&&temBon)throw new Error('Há itens bonificados na lista: marque "Sim" na pergunta de bonificação ou zere a coluna "Bonificado".');}
+// grava as notas lidas no recebimento em "Notas fiscais de entrada" (com arquivo e itens), sem duplicar
+async function registrarNotasRb(cid,R){const out=[];const ns=R.notas||[];if(!ns.length)return out;
+  const emp=local(+val('rb_l')).empresa_id||null;let principal=null;const ord=[...ns.filter(n=>!n.bonificacao),...ns.filter(n=>n.bonificacao)];
+  for(const n of ord){try{
+    const doc=(n.forn.cnpj||'').replace(/\D/g,'')||null;let ex=[];
+    if(n.chave)ex=await q(sb.from('fl_notas').select('id').eq('chave',n.chave));
+    else if(n.numero&&doc)ex=await q(sb.from('fl_notas').select('id').eq('tipo','entrada').eq('numero',n.numero).eq('parceiro_doc',doc));
+    if(ex.length){if(!n.bonificacao&&!principal)principal=ex[0].id;continue;}
+    const xml=n.origem==='XML';let pdf=null,xmlp=null;
+    for(const f of n._arquivos||[]){const path=`notas/${crypto.randomUUID()}-${f.name.replace(/[^\w.-]/g,'_')}`;const {error}=await sb.storage.from('fl-docs').upload(path,f);if(!error){if(xml)xmlp=xmlp||path;else pdf=pdf||path;}}
+    const em=/^\d{4}-\d\d-\d\d/.test(n.emissao||'')?n.emissao:null;
+    const nota=await q(sb.from('fl_notas').insert({tipo:'entrada',empresa_id:emp,parceiro_nome:n.forn.nome||null,parceiro_doc:doc,modelo:'55',numero:n.numero||null,serie:n.serie||null,chave:n.chave||null,
+      emissao:em,data_entrada:val('rb_d')||null,natureza:n.bonificacao?'Bonificação':null,eh_bonificacao:!!n.bonificacao,nota_relacionada_id:n.bonificacao?principal:null,valor_total:n.total||null,
+      origem:xml?'xml':'imagem',conferida:xml,xml_path:xmlp,pdf_path:pdf,status_receb:'recebida',obs:'Lançada pelo recebimento de mercadoria (compra '+cid+')'+((n.folhas||1)>1?' · '+n.folhas+' folhas':'')}).select('id').single());
+    if(!n.bonificacao&&!principal)principal=nota.id;
+    const cods=doc?await q(sb.from('fl_codigos').select('codigo,produto_id,fator').eq('origem','fornecedor').eq('escopo',doc)).catch(()=>[]):[];
+    const its=n.itens.map((i,k)=>{const c=i.codigo&&cods.find(x=>x.codigo===i.codigo);const r=R.itens.find(x=>x.produto_id&&x.codigo_forn===i.codigo&&x.descricao_forn===i.descricao);
+      return {nota_id:nota.id,n_item:k+1,codigo:i.codigo||null,ean:i.ean||null,descricao:i.descricao||'',ncm:i.ncm||null,unidade:i.unidade||null,qtd:+i.qtd||0,
+        valor_unit:i.custo!=null?Math.round(i.custo*10000)/10000:null,valor_total:i.custo!=null?Math.round(i.custo*i.qtd*100)/100:null,bonificacao:!!i.bonificacao,
+        produto_id:(c&&c.produto_id)||(r&&r.produto_id)||null,fator:(c&&+c.fator)||(r&&r.fator)||1};});
+    if(its.length)await q(sb.from('fl_nota_itens').insert(its));out.push(nota.id);
+  }catch(e){toast('Entrada registrada, mas a NF '+(n.numero||'')+' não entrou em Notas fiscais de entrada: '+msgErro(e),9000);}}
+  return out;}
 async function lerNotasRecebimento(fs){for(const f of fs)await lerNotaRecebimento(f);}
 async function lerNotaRecebimento(f){
   const R=window._rb;R.notas=R.notas||[];const st=$('rb_nfst');
@@ -357,8 +398,17 @@ async function lerNotaRecebimento(f){
     const n=/\.xml$/i.test(f.name)||/xml/.test(f.type)?lerNotaXML(await f.text()):await lerNotaIA(f);
     if(!n.itens.length)throw new Error('Nenhum item encontrado na nota.');
     const doc='NF '+n.numero+(n.serie?'/'+n.serie:'');
-    if(R.notas.some(x=>x.chave&&x.chave===n.chave||(x.numero===n.numero&&x.forn.cnpj===n.forn.cnpj)))throw new Error(doc+' já foi lida nesta entrada.');
-    const primeira=!R.notas.length;R.notas.push(n);
+    n._arquivos=[f];n.folhas=1;
+    const mesma=R.notas.find(x=>(x.chave&&n.chave&&x.chave===n.chave)||(x.numero&&x.numero===n.numero&&x.forn.cnpj===n.forn.cnpj));
+    if(mesma){ // mesma nota: se for PDF/foto, é outra folha — junta só os itens que ainda não vieram
+      if(n.origem==='XML'||mesma.origem==='XML')throw new Error(doc+' já foi lida nesta entrada.');
+      const k=i=>norm(i.codigo)+'|'+norm(i.descricao)+'|'+i.qtd;const ja=new Set(mesma.itens.map(k));const mais=n.itens.filter(i=>!ja.has(k(i)));
+      if(!mais.length)throw new Error(doc+': esta folha já foi lida nesta entrada.');
+      mesma.itens.push(...mais);mesma.folhas=(mesma.folhas||1)+1;mesma._arquivos.push(f);if(!mesma.total&&n.total)mesma.total=n.total;
+      let a2=0,n2=0;for(const i of mais){const v=acharProdutoDaNota(i,mesma.forn.cnpj);if(v){incluirItemNota(i,v.produto_id,v.fator);a2++;}else{incluirItemNota(i,null,1);n2++;}}
+      linha.innerHTML=`<span class="tag v">Folha ${mesma.folhas} juntada</span> ${esc(doc)} · mais ${mais.length} itens (${a2} já cadastrados, ${n2} novos) · total de ${mesma.itens.length} itens nesta nota`;
+      R.folhasRespondido=null;window._rb_desenhar();return;}
+    const primeira=!R.notas.length;R.notas.push(n);R.folhasRespondido=null;
     if(primeira||!val('rb_f')){$('rb_f').value=n.forn.nome||'';R.forn=n.forn;}
     else if(R.forn?.cnpj&&n.forn.cnpj&&R.forn.cnpj!==n.forn.cnpj)n.obs=((n.obs||'')+' Atenção: esta nota é de outro fornecedor (CNPJ '+n.forn.cnpj+').').trim();
     $('rb_doc').value=R.notas.filter(x=>x.numero).map(x=>'NF '+x.numero+(x.serie?'/'+x.serie:'')).join(' + ');

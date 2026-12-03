@@ -7,4 +7,9 @@ async function abrir(browser,email){
   await page.goto(URL);await page.fill('#l_email',email);await page.fill('#l_senha','qualquer123');await page.click('#l_ok');
   await page.waitForSelector('#nav button',{timeout:8000});await page.waitForTimeout(300);return page;
 }
-module.exports={chromium,abrir,URL};
+// responde as perguntas obrigatórias do recebimento (folhas da nota e bonificação), se ainda não respondidas
+async function responderRb(p,{folhas='uma',bonif=null}={}){
+  if(await p.$('input[name=rb_q1]')&&!(await p.$('input[name=rb_q1]:checked')))await p.check(`input[name=rb_q1][value=${folhas}]`);
+  if(await p.$('input[name=rb_q2]')&&!(await p.$('input[name=rb_q2]:checked'))){
+    const temB=bonif!=null?bonif==='sim':await p.evaluate(()=>window._rb.itens.some(i=>(i.bonus||0)>0));await p.check(`input[name=rb_q2][value=${temB?'sim':'nao'}]`);}}
+module.exports={chromium,abrir,URL,responderRb};

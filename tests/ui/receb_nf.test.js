@@ -1,6 +1,6 @@
 // Recebimento pela nota fiscal: XML, PDF/foto (leitura simulada), nota de bonificação, espelho do pedido,
 // ficha do fornecedor, cadastro de produtos, vínculo com fator, custo médio e permissões. Base de teste local.
-const {chromium,abrir}=require('./h.js');
+const {chromium,abrir,responderRb}=require('./h.js');
 const {Pool,types}=require('pg');types.setTypeParser(1700,parseFloat);types.setTypeParser(20,v=>parseInt(v));
 const db=new Pool({host:'/tmp/pgt',port:5499,user:'postgres',database:'t'});
 const one=async(sql,p)=>(await db.query(sql,p)).rows[0];
@@ -23,7 +23,7 @@ async function lerEspelho(p,arq){await p.setInputFiles('#rb_ep',arq);for(let k=0
 const linhas=p=>p.$$eval('#rb_it tbody tr',trs=>trs.map(tr=>{const ins=[...tr.querySelectorAll('td.n input')].map(i=>i.value);const tds=[...tr.querySelectorAll('td')];
   return {txt:tr.innerText,pago:+ins[0],bonus:+ins[1],rec:+ins[2],custo:ins[3],medio:(tds[5]||{}).innerText||''};}));
 async function campo(p,linha,col,valor){const ins=await p.$$(`#rb_it tbody tr:nth-child(${linha}) td.n input`);await ins[col].fill(String(valor));await ins[col].dispatchEvent('change');await p.waitForTimeout(150);}
-async function confirmar(p){await p.click('#rb_ok');await p.waitForSelector('#rb_ok',{state:'detached',timeout:10000});await p.waitForTimeout(400);}
+async function confirmar(p){await responderRb(p);await p.click('#rb_ok');await p.waitForSelector('#rb_ok',{state:'detached',timeout:10000});await p.waitForTimeout(400);}
 const erroModal=p=>p.innerText('#modal .erro');
 
 // respostas simuladas da leitura de PDF/foto (mesmo formato da função fl-nf-ia)
@@ -58,6 +58,7 @@ await cen('1. XML de venda: fornecedor novo abre a ficha preenchida; sem salvar 
   const f=await one(`select * from fl_fornecedores where cnpj='11222333000181'`);assert(f&&f.nome==='DISTRIBUIDORA EXEMPLO DE TESTE LTDA','fornecedor gravado');assert(f.telefone==='(65) 9999-0000','telefone completado na ficha');
   await shot(p,'1_xml');await confirmar(p);
   const c=await one(`select * from fl_compras order by id desc limit 1`);assert(c.fornecedor_id===f.id&&c.documento==='NF 4587/1'&&c.status==='recebida','compra: '+JSON.stringify(c));
+  const nx=await one(`select * from fl_notas where tipo='entrada' and numero='4587'`);assert(nx&&nx.origem==='xml'&&nx.conferida&&nx.xml_path&&nx.status_receb==='recebida','nota XML salva: '+JSON.stringify(nx));
   const ps=await all(`select sku,nome,ean,custo_aquisicao from fl_produtos where sku like 'TF-%' order by sku`);assert(ps.length===3,'3 produtos cadastrados');
   assert(ps[0].ean==='7891000000013','EAN cadastrado');perto(+ps[0].custo_aquisicao,46.2957,'custo de aquisição do novo produto');
   const cods=await all(`select codigo,fator from fl_codigos where origem='fornecedor' and escopo='11222333000181' order by codigo`);assert(cods.length===3,'vínculos do fornecedor');
@@ -113,6 +114,28 @@ await cen('3. PDF de venda + PDF da nota de bonificação: bonificados entram se
   perto((await custoMov('P-1'))[0],65.3333,'custo médio no estoque');assert(await saldo('P-1')===12&&await saldo('P-2')===25,'saldos com bonificação');
   const pr=await one(`select * from fl_produtos where sku='P-1'`);assert(pr.marca==='Premium'&&pr.categoria==='Ração'&&pr.nome==='Ração Premium Adulto 15kg','dados do cadastro');
   const f=await one(`select * from fl_fornecedores where cnpj='22333444000155'`);assert(f.cidade==='Várzea Grande'&&f.uf==='MT'&&f.cep==='78110000','fornecedor completo');
+  await p.context().close();
+});
+
+await cen('3b. Nota com 2 folhas (fotos): folhas juntadas na mesma nota, perguntas obrigatórias e nota salva em Notas fiscais de entrada',async()=>{
+  const cab={fornecedor:'FOLHAS PET LTDA',cnpj_fornecedor:'55666777000188',numero:'5001',serie:'1',chave:'',emissao:'2026-12-02',natureza:'VENDA',valor_total:700};
+  const F1={status:200,body:{nota:{...cab,itens:[{codigo:'F-1',descricao:'AREIA GATO 4KG',nome_cadastro:'Areia Gato 4kg',unidade:'UN',qtd:10,valor_unit:20,valor_total:200,cfop:'5102'},{codigo:'F-2',descricao:'COLEIRA P',nome_cadastro:'Coleira P',unidade:'UN',qtd:10,valor_unit:10,valor_total:100,cfop:'5102'}]}}};
+  const F2={status:200,body:{nota:{...cab,itens:[{codigo:'F-3',descricao:'COMEDOURO INOX',nome_cadastro:'Comedouro Inox',unidade:'UN',qtd:20,valor_unit:20,valor_total:400,cfop:'5102'}]}}};
+  const p=await abrir(b,'iagobrito@hotmail.com');await abrirReceb(p);
+  await ia(F1,F2,F2);await lerArquivos(p,[foto,foto]);
+  let st=await p.innerText('#rb_nfst');assert(/Folha 2 juntada/.test(st),'folha 2: '+st);assert((await linhas(p)).length===3,'3 itens das 2 folhas');
+  await lerArquivos(p,foto);assert(/esta folha já foi lida/.test(await p.innerText('#rb_nfst')),'mesma folha de novo');assert((await linhas(p)).length===3,'não duplicou');
+  assert(/2 folha\(s\) lida\(s\)/.test(await p.innerText('#rb_perg')),'mostra folhas lidas');
+  await p.waitForSelector('#rf_nome');await p.click('#rf_ok');await p.waitForSelector('#rb_fst >> text=Fornecedor cadastrado');
+  await p.click('#rb_ok');await p.waitForTimeout(400);assert(/mais de uma folha/.test(await erroModal(p)),'exige pergunta das folhas: '+await erroModal(p));
+  await p.check('input[name=rb_q1][value=falta]');await p.click('#rb_ok');await p.waitForTimeout(400);assert(/Falta ler folha/.test(await erroModal(p)),'falta folha');
+  await p.check('input[name=rb_q1][value=todas]');await p.click('#rb_ok');await p.waitForTimeout(400);assert(/teve bonificação/.test(await erroModal(p)),'exige pergunta da bonificação');
+  await p.check('input[name=rb_q2][value=sim]');await p.click('#rb_ok');await p.waitForTimeout(400);assert(/nenhum item tem quantidade bonificada/.test(await erroModal(p)),'sim sem bonificados');
+  assert(+(await one(`select count(*) n from fl_compras where documento like '%5001%'`)).n===0,'nada gravado antes de responder');
+  await p.check('input[name=rb_q2][value=nao]');await semIA(p);await confirmar(p);
+  const c=await one(`select * from fl_compras where documento like '%5001%'`);assert(c&&c.status==='recebida','compra gravada');
+  const n=await one(`select * from fl_notas where tipo='entrada' and numero='5001'`);assert(n&&n.parceiro_doc==='55666777000188'&&n.status_receb==='recebida'&&n.origem==='imagem'&&n.pdf_path,'nota em Notas fiscais de entrada: '+JSON.stringify(n));
+  const ni=await all(`select codigo,qtd,produto_id from fl_nota_itens where nota_id=$1 order by n_item`,[n.id]);assert(ni.length===3&&ni.every(i=>i.produto_id),'itens da nota com produto: '+JSON.stringify(ni));
   await p.context().close();
 });
 

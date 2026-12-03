@@ -1,5 +1,5 @@
 // Testes de ponta a ponta pela interface (Chrome headless) contra a base de teste local.
-const {chromium,abrir}=require('./h.js');
+const {chromium,abrir,responderRb}=require('./h.js');
 const {Pool,types}=require('pg');types.setTypeParser(1700,parseFloat);types.setTypeParser(20,v=>parseInt(v));
 const db=new Pool({host:'/tmp/pgt',port:5499,user:'postgres',database:'t'});
 const one=async(sql,p)=>(await db.query(sql,p)).rows[0];
@@ -48,7 +48,7 @@ await cen('Entrada de 20 unidades em duas entregas (12 e 8)',async()=>{
   let ins=await p.$$('#rb_it input');await ins[0].fill('20');await ins[0].dispatchEvent('change');
   ins=await p.$$('#rb_it input');await ins[2].fill('12');await ins[2].dispatchEvent('change');
   // clique duplo em Confirmar
-  await Promise.all([p.click('#rb_ok'),p.click('#rb_ok').catch(()=>{})]);await p.waitForSelector('td >> text=parcial');
+  await responderRb(p);await Promise.all([p.click('#rb_ok'),p.click('#rb_ok').catch(()=>{})]);await p.waitForSelector('td >> text=parcial');
   assert(await saldo('FONE-X','Cuiabá (Roca)')===12,'saldo após 1ª entrega');
   assert(+(await one(`select count(*) n from fl_compras`)).n===1,'compra duplicada');
   assert((await texto(p)).includes('parcial'),'compra deveria aparecer parcial');

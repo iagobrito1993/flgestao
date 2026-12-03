@@ -1,5 +1,5 @@
 // FL Adega com estoque separado (só vinhos): entrada pela nota, PDV, ajustes/inventário, permissões e isolamento da Roca.
-const {chromium,abrir}=require('./h.js');
+const {chromium,abrir,responderRb}=require('./h.js');
 const {Pool,types}=require('pg');types.setTypeParser(1700,parseFloat);types.setTypeParser(20,v=>parseInt(v));
 const db=new Pool({host:'/tmp/pgt',port:5499,user:'postgres',database:'t'});
 const one=async(sql,p)=>(await db.query(sql,p)).rows[0];
@@ -12,7 +12,7 @@ const U='http://localhost:8099';
 const ia=async(...r)=>fetch(U+'/__ia',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(r)});
 const saldoLoja=sku=>one(`select coalesce(sum(m.qtd),0) s from fl_mov m join fl_produtos p on p.id=m.produto_id join fl_locais l on l.id=m.local_id where p.sku=$1 and l.nome='Loja Cuiabá'`,[sku]).then(r=>+r.s);
 async function irAdega(p,aba){await p.goto(U+'/#adega');await p.reload();await p.waitForSelector('.abas2');if(aba){await p.click(`.abas2 >> text=${aba}`);await p.waitForTimeout(400);}}
-async function confirmar(p){await p.click('#rb_ok');await p.waitForSelector('#rb_ok',{state:'detached',timeout:10000});await p.waitForTimeout(400);}
+async function confirmar(p){await responderRb(p);await p.click('#rb_ok');await p.waitForSelector('#rb_ok',{state:'detached',timeout:10000});await p.waitForTimeout(400);}
 const NOTA={status:200,body:{nota:{fornecedor:'IMPORTADORA DE VINHOS TESTE LTDA',cnpj_fornecedor:'55666777000188',fornecedor_cidade:'São Paulo',fornecedor_uf:'SP',numero:'1500',serie:'1',natureza:'VENDA',valor_total:1200,
   itens:[{codigo:'CAT-MAL',ean:'7790000000016',descricao:'VINHO CATENA MALBEC 750ML 2021',nome_cadastro:'Catena Malbec 750ml 2021',marca:'Catena Zapata',categoria:'Vinho',tipo_vinho:'Tinto',uva:'Malbec',safra:2021,volume_ml:750,pais:'Argentina',unidade:'UN',qtd:12,valor_unit:80,valor_total:960,cfop:'5102'},
          {codigo:'ESP-BRU',descricao:'ESPUMANTE BRUT 750ML',nome_cadastro:'Espumante Brut 750ml',tipo_vinho:'Espumante',volume_ml:750,pais:'Brasil',unidade:'UN',qtd:6,valor_unit:40,valor_total:240,cfop:'5102'}]}}};
