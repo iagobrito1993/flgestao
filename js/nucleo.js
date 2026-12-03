@@ -31,6 +31,7 @@ const AREAS=[
  ['financeiro','Financeiro e fluxo de caixa',['__'],'Administração'],
  ['pendencias','Pendências',['__'],'Administração'],
  ['relatorios','Relatórios',['__'],'Administração'],
+ ['automacao','Relatórios automáticos (WhatsApp)',['__'],'Administração'],
  ['integracoes','Integrações e configurações',['__'],'Administração'],
  ['vendas','Histórico de vendas',['financeiro'],'Financeiro',null,true],
 ];

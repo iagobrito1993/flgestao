@@ -34,3 +34,8 @@ pkill -f "node server.js" 2>/dev/null; sleep 0.5
 bash /tmp/pgt/reset.sh >/dev/null 2>&1; psql -h /tmp/pgt -p 5499 -U postgres -d t -q -v ON_ERROR_STOP=1 -f /tmp/uitest/seed.sql >/dev/null
 cd /tmp/uitest && (node server.js > server.log 2>&1 &) && sleep 1
 timeout 300 node /tmp/uitest/relatorio.test.js
+# Relatórios automáticos (WhatsApp)
+pkill -f "node server.js" 2>/dev/null; sleep 0.5
+bash /tmp/pgt/reset.sh >/dev/null 2>&1; psql -h /tmp/pgt -p 5499 -U postgres -d t -q -v ON_ERROR_STOP=1 -f /tmp/uitest/seed.sql >/dev/null
+cd /tmp/uitest && (node server.js > server.log 2>&1 &) && sleep 1
+timeout 300 node /tmp/uitest/automacao.test.js

@@ -82,6 +82,23 @@ async function executar(c,q){
   if(q.op==='delete'){const w=where(q.filters,params);return (await c.query(`delete from ${id(t)}${w?' where '+w:''} returning *`,params)).rows;}
   throw new Error('op '+q.op);
 }
+// Emula a função fl-relatorio: dados pelo RPC real (como o usuário logado) + o mesmo montarTexto do index.ts
+const {stripTypeScriptTypes}=require('node:module');
+let _montar=null;function montarTexto(...a){if(!_montar){const src=fs.readFileSync(SITE+'/supabase/functions/fl-relatorio/index.ts','utf8');
+  const ini=src.indexOf('// ---------- formatação'),fim=src.indexOf('async function analisar');
+  _montar=new Function(stripTypeScriptTypes(src.slice(ini,fim).replace('export function','function'))+'\nreturn montarTexto;')();}return _montar(...a);}
+const RELS=[];
+async function fnRelatorio(c,q){
+  await c.query('begin');await c.query('set local role authenticated');await c.query(`select set_config('test.uid',$1,true)`,[q.uid||'']);
+  try{const m=(await c.query('select fl_master() m')).rows[0].m;if(!m){await c.query('rollback');return {status:403,body:{erro:'Somente o administrador gera e envia os relatórios.'}};}
+    const b=q.body||{};const tipo=['semanal','mensal'].includes(b.tipo)?b.tipo:'diario';const ref=b.ref;let de=ref;
+    if(tipo==='semanal'){const d=new Date(ref+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-6);de=d.toISOString().slice(0,10);}if(tipo==='mensal')de=ref.slice(0,8)+'01';
+    const dados=(await c.query('select fl_relatorio_periodo($1,$2) r',[de,ref])).rows[0].r;await c.query('commit');
+    const analise=b.ia===false?'':'• Análise de teste.';RELS.push({tipo,de,ate:ref});
+    const texto=montarTexto(dados,tipo,analise,!!b.simulacao);
+    if(b.acao==='enviar_api')return {status:200,body:{texto,analise,dados,envios:(b.telefones||[]).map(t=>({tel:t,ok:false,erro:'API de WhatsApp não configurada',canal:'whatsapp_web'}))}};
+    return {status:200,body:{texto,analise,dados,api:false}};
+  }catch(e){try{await c.query('rollback');}catch{}throw e;}}
 const LOG=[];const IA=[];const CHAMADAS_IA=[];
 http.createServer(async(req,res)=>{
   try{
@@ -90,6 +107,7 @@ http.createServer(async(req,res)=>{
       const c=await pool.connect();
       try{
         if(req.url==='/__ia'){IA.push(...[].concat(q));res.end('{}');return;}
+        if(req.url==='/fn/fl-relatorio'){const r=await fnRelatorio(c,q);res.end(JSON.stringify(r));return;}
         if(req.url.startsWith('/fn/')){CHAMADAS_IA.push({fn:req.url.slice(4),modo:q.modo||'nota',tipo:q.tipo,tam:(q.arquivo||'').length});const r=IA.shift()||{status:500,body:{erro:'sem resposta de IA preparada no teste'}};res.end(JSON.stringify(r));return;}
         if(req.url==='/auth/login'){const r=await c.query('select id,email from auth.users where lower(email)=lower($1)',[q.email]);res.end(JSON.stringify(r.rows[0]?{user:r.rows[0]}:{error:{message:'Invalid login credentials'}}));return;}
         if(req.url==='/auth/otp'){await c.query(`insert into auth.users(id,email,raw_user_meta_data) values (gen_random_uuid(),$1,'{}') on conflict do nothing`,[q.email]);res.end('{}');return;}

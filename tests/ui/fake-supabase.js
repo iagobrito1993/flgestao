@@ -19,7 +19,7 @@
   window.supabase={createClient(){return {
     from:t=>new Q(t),
     rpc:(fn,args)=>post('/api',{op:'rpc',fn,args,uid:uid()}).then(r=>({data:r.data??null,error:r.error||null})),
-    functions:{invoke:async(nome,o)=>{const r=await post('/fn/'+nome,(o&&o.body)||{});if(r.status>=400)return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>r.body}}};return {data:r.body,error:null};}},
+    functions:{invoke:async(nome,o)=>{const bd=(o&&o.body)||{};const r=await post('/fn/'+nome,nome==='fl-relatorio'?{body:bd,uid:uid()}:bd);if(r.status>=400)return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>r.body}}};return {data:r.body,error:null};}},
     storage:{from:(b)=>({upload:async(path)=>{window.__uploads=(window.__uploads||[]).concat([b+'/'+path]);return {data:{path},error:null};},createSignedUrl:async()=>({data:{signedUrl:'about:blank'},error:null}),getPublicUrl:(path)=>({data:{publicUrl:'/fotos-teste/'+b+'/'+path}})})},
     auth:{
       getSession:async()=>({data:{session:sessao()}}),
