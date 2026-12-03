@@ -22,7 +22,7 @@ const n = (x: unknown) => Number(x ?? 0) || 0;
 const brl = (x: unknown) => n(x).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const nq = (x: unknown) => n(x).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const dbr = (s: string) => { const [a, m, d] = String(s).slice(0, 10).split("-"); return `${d}/${m}/${a}`; };
-const var_ = (a: number, b: number) => { if (!b) return a ? " (antes: 0)" : ""; const p = (a - b) / Math.abs(b) * 100; return ` (${p >= 0 ? "▲" : "▼"} ${Math.abs(p).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. anterior)`; };
+const var_ = (a: number, b: number) => { if (!b) return a ? " (antes: 0)" : ""; const p = (a - b) / Math.abs(b) * 100; if (Math.abs(p) < 0.05) return " (sem variação)"; return ` (${p >= 0 ? "▲" : "▼"} ${Math.abs(p).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. anterior)`; };
 const OPN: Record<string, string> = { roca: "Roca Imports", adega: "FL Adega" };
 const TIPO: Record<string, string> = { compra: "entradas", venda: "vendas", transferencia_saida: "saídas p/ remessa", transferencia_entrada: "chegadas de remessa", ajuste: "ajustes", perda: "perdas", consumo_interno: "consumo", saldo_inicial: "saldo inicial", estorno_venda: "estornos", devolucao_venda: "devoluções" };
 
@@ -97,7 +97,7 @@ async function analisar(d: any, tipo: string): Promise<string> {
   const enxuto = JSON.stringify({ ...d, auditoria_eventos: (d.auditoria_eventos || []).slice(0, 60), entradas: (d.entradas || []).slice(0, 150) });
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODELO, max_tokens: 1200,
+    body: JSON.stringify({ model: MODELO, max_tokens: 4000,
       system: `Você é o gerente de operações da Roca Imports (atacado pet, envios para o Full do Mercado Livre) e da FL Adega (loja de vinhos em Cuiabá).
 Analise SOMENTE os dados do JSON (relatório ${tipo}). Regras: não invente números, nomes ou fatos; não some a mesma mercadoria duas vezes (estoque final já inclui as entradas; "transito_valor" é separado do estoque físico); quando faltar dado, diga que não há registro.
 Escreva em português, para WhatsApp no celular: no máximo 12 linhas curtas, com marcadores "•". Cubra, só quando houver dado: resumo do dia, comparação com o período anterior ("anterior"), capital investido, mercadoria recebida e ainda não despachada ("recebido_nao_despachado"), gargalos e atrasos, divergências, baixo giro (só se "baixo_giro" não for null), pendências e 3 prioridades para o próximo dia. Não use títulos, não repita a lista de entradas, não mencione inteligência artificial.`,
@@ -105,7 +105,10 @@ Escreva em português, para WhatsApp no celular: no máximo 12 linhas curtas, co
   });
   const j = await r.json();
   if (!r.ok) { console.error("análise:", r.status, j?.error?.message); return ""; }
-  return (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").replace(/\b(IA|intelig[eê]ncia artificial)\b/gi, "").trim();
+  let t = (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").replace(/\b(IA|intelig[eê]ncia artificial)\b/gi, "").trim();
+  // resposta interrompida pelo limite: descarta a última linha incompleta (nunca manda frase cortada)
+  if (j.stop_reason === "max_tokens") t = t.split("\n").slice(0, -1).join("\n").trim();
+  return t;
 }
 
 async function enviarApi(tel: string, texto: string): Promise<{ ok: boolean; id?: string; erro?: string; canal: string }> {
