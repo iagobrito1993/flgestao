@@ -20,7 +20,9 @@ function textoDoRelatorio(d){
       if((d.cancelamentos||[]).length)L.push(`• Cancelamentos: ${d.cancelamentos.length} · ${r2(soma(d.cancelamentos,x=>+x.total))}`);
     }else if(nv)L.push(`• Vendas marketplace: ${nv} pedido(s) · ${r2(tv)}`);
     const ent=(d.entradas||[]).filter(x=>x.op===op);
-    if(ent.length)L.push(`• Entradas: ${ent.length} · ${nfq(soma(ent,x=>+x.unidades))} un · ${r2(soma(ent,x=>+x.valor))}`),ent.forEach(x=>L.push(`   – ${x.fornecedor}${x.documento?' · '+x.documento:''}: ${nfq(+x.unidades)} un · ${r2(x.valor)}${x.por?' (por '+x.por+')':''}`));
+    if(ent.length){L.push(`• Entradas: ${ent.length} · ${nfq(soma(ent,x=>+x.unidades))} un · ${r2(soma(ent,x=>+x.valor))}`);
+      if(ent.length<=4)ent.forEach(x=>L.push(`   – ${x.fornecedor}${x.documento?' · '+x.documento:''}: ${nfq(+x.unidades)} un · ${r2(x.valor)}${x.por?' (por '+x.por+')':''}`));
+      else{const g={};ent.forEach(x=>{const k=x.fornecedor;g[k]=g[k]||{n:0,u:0,v:0};g[k].n++;g[k].u+= +x.unidades;g[k].v+= +x.valor;});Object.entries(g).forEach(([f,x])=>L.push(`   – ${f}: ${x.n} entrada(s) · ${nfq(x.u)} un · ${r2(x.v)}`));}}
     const aj=(d.ajustes||[]).filter(x=>x.op===op);
     if(aj.length){L.push(`• Ajustes de estoque: ${aj.length}`);aj.slice(0,10).forEach(x=>L.push(`   – ${x.hora} ${x.produto}: ${+x.qtd>0?'+':''}${nfq(+x.qtd)} (${x.motivo||TIPO_MOV[x.tipo]||x.tipo})${x.responsavel?' · '+x.responsavel:''}`));}
     if(op==='roca'&&(d.remessas||[]).length){L.push(`• Remessas: ${d.remessas.length}`);d.remessas.forEach(x=>L.push(`   – ${x.numero} (${x.tipo==='sp'?'São Paulo':'Full'}): ${x.eventos.join(', ')} · ${nfq(+x.unidades||0)} un`));}
